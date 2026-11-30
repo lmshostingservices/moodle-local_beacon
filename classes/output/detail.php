@@ -664,7 +664,7 @@ class detail implements renderable, templatable {
         'certstatus' => 'f_certstatus', 'policystatus' => 'f_policystatus',
         'proficiency' => 'f_proficiency', 'contextlevel' => 'f_contextlevel',
         'gradeband' => 'f_gradeband', 'progressband' => 'f_progressband', 'coursetotal' => 'f_coursetotal',
-        'unitresult' => 'f_unitresult',
+        'unitresult' => 'f_unitresult', 'recertstatus' => 'f_recertstatus',
     ];
 
     /** The string-key suffix (under filter_) each type displays as. */
@@ -675,7 +675,7 @@ class detail implements renderable, templatable {
         'enrolmethod' => 'enrolmethod', 'idle' => 'idle', 'certstatus' => 'certstatus',
         'policystatus' => 'policystatus', 'proficiency' => 'proficiency', 'contextlevel' => 'contextlevel',
         'gradeband' => 'gradeband', 'progressband' => 'progressband', 'coursetotal' => 'coursetotal',
-        'unitresult' => 'unitresult',
+        'unitresult' => 'unitresult', 'recertstatus' => 'recertstatus',
     ];
 
     /**

@@ -25,9 +25,9 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_beacon';
-$plugin->version   = 2026113001;      // 30 Nov 2026 .01 — Course total check report.
+$plugin->version   = 2026113002;      // 30 Nov 2026 .02 — Recertification status report.
 $plugin->requires  = 2024042200;      // Moodle 4.4.0.
 $plugin->supported = [404, 503];      // Moodle 4.4 through 5.3 (install-tested on 5.3).
 $plugin->maturity  = MATURITY_STABLE;
-$plugin->release   = '2.17.1';        // Course total check; Grade changes labels.
-$plugin->release_prev = '2.17.0';
+$plugin->release   = '2.18.0';        // Recertification status report.
+$plugin->release_prev = '2.17.1';

@@ -2,6 +2,36 @@
 
 All notable changes to the Beacon (local_beacon) plugin are documented here.
 
+## [v2.18.0] - 2026-11-30
+- **New report: Recertification status** (Compliance). One row per learner in every
+  course with a Course Recertification (local_recertify) schedule, colour-coded:
+  - **Overdue** (red): progress was reset and the course has not been completed
+    again since the reset ran.
+  - **Due soon** (amber): the learner has been sent the plugin's advance warning
+    and has not completed since. On a schedule counted from completion, a warning
+    dated less than one interval after the learner's completion is ignored, because
+    an earlier schedule type sent it and that date no longer applies.
+  - **Current** (green): completed, or holding an imported completion, and not
+    yet due.
+  - **New** (grey): no completion on record. A new neutral badge style.
+  - **Previous completion** is the course completion date local_recertify saved
+    just before the reset. If it saved none, the backdated enrolment start date
+    (start more than a day before the enrolment was created, which is how
+    spreadsheet imports bring in a previous completion) is shown, marked
+    "(imported)".
+  - **Due date** is when the reset fell due for overdue learners. For everyone
+    else it is the next reset, using local_recertify's own schedule arithmetic,
+    so both plugins always agree.
+    It supports local_recertify 1.5.0's new "From last completion" schedule type.
+  - Also shows **Completed** (current completion) and **Reset on**.
+  - Filters: category, course, group, trainer, cohort and **Status**. Only
+    learners in the gradebook's graded roles are listed.
+  - Shown only on sites with local_recertify installed. Switched on for existing
+    sites by the upgrade.
+- Tested on Moodle 4.5 with PostgreSQL 16 and MariaDB against seeded learners,
+  after running local_recertify 1.4.1's real scheduled task (resets and
+  warnings).
+
 ## [v2.17.1] - 2026-11-30
 - **New report: Course total check.** Lists learners whose Course total showed
   100% in Grade changes but whose unit is not Competent now (NYC or Incomplete),

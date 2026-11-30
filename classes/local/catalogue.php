@@ -2333,6 +2333,158 @@ class catalogue {
         ];
 
         $defs[] = [
+            'id' => 'recert_status', 'family' => 'compliance', 'icon' => 'cert', 'grain' => 'enrolment',
+            'requirestables' => ['local_recertify_log', 'local_recertify_schedule'],
+            'filters' => ['category', 'course', 'group', 'trainer', 'cohort', 'recertstatus'],
+            'columns' => [['learner', 'col_learner', 'text'], ['email', 'col_email', 'text'],
+                          ['course', 'col_course', 'text'], ['status', 'col_recertstatus', 'status'],
+                          ['prev', 'col_prevcompletion', 'date'], ['due', 'col_duedate', 'date'],
+                          ['completed', 'col_completednow', 'date'], ['reset', 'col_resetdate', 'date']],
+            'run' => function ($DB, $q, $limit) {
+                // One row per learner per course that has a Course Recertification
+                // (local_recertify) schedule. The reset clears the learner's course
+                // completion, so the plugin's own log is what remembers the previous
+                // completion and when the reset happened.
+                $now = time();
+                $live = self::live_enrolments();
+                $gbroles = self::gradebook_roleids();
+                $rolesql = $gbroles ? implode(',', $gbroles) : '0';
+                // Enrolment start, as the recertification task reads it (start date, or
+                // the date the enrolment was created). An enrolment whose start date is
+                // more than a day before it was created was backdated on purpose — the
+                // way a previous completion is brought in from a spreadsheet.
+                $es = "SELECT ue.userid, e.courseid,
+                              MIN(CASE WHEN ue.timestart > 0 THEN ue.timestart ELSE ue.timecreated END) AS tstart,
+                              MIN(CASE WHEN ue.timestart > 0 AND ue.timestart < ue.timecreated - " . DAYSECS . "
+                                       THEN ue.timestart ELSE NULL END) AS importdate
+                         FROM {user_enrolments} ue
+                         JOIN {enrol} e ON e.id = ue.enrolid
+                        WHERE ue.status = 0 AND e.status = 0
+                     GROUP BY ue.userid, e.courseid";
+                // The latest reset per learner and course, and when it actually ran.
+                $last = "SELECT userid, courseid, MAX(resettime) AS resettime
+                           FROM {local_recertify_log} WHERE action = 'reset'
+                       GROUP BY userid, courseid";
+                $rr = "SELECT l.userid, l.courseid, l.resettime, MAX(l.timecreated) AS resetat
+                         FROM {local_recertify_log} l
+                         JOIN ($last) lr ON lr.userid = l.userid AND lr.courseid = l.courseid
+                                        AND lr.resettime = l.resettime
+                        WHERE l.action = 'reset'
+                     GROUP BY l.userid, l.courseid, l.resettime";
+                // The most recent course completion the plugin captured before a reset.
+                $pv = "SELECT userid, courseid, MAX(completiontime) AS prevdone
+                         FROM {local_recertify_log}
+                        WHERE action = 'reset' AND completiontime > 0
+                     GROUP BY userid, courseid";
+                // An advance warning for a reset that is still to come.
+                $wn = "SELECT userid, courseid, MIN(resettime) AS warnfor, MAX(timecreated) AS warnedat
+                         FROM {local_recertify_log}
+                        WHERE action = 'warned' AND resettime > :wnow
+                     GROUP BY userid, courseid";
+                $cdone = 'COALESCE(cc.timecompleted, 0)';
+                // Overdue: reset, and not completed since the reset ran.
+                // Due soon: warned of an upcoming reset, and not completed since the warning.
+                // On a schedule counted from completion, a warning for a date less than one
+                // interval after the learner's completion cannot be for the current cycle:
+                // it was sent under an earlier schedule type (e.g. relative to enrolment),
+                // so it no longer applies. 28 days per month keeps the test on the safe side.
+                // Current: completed (or holds an imported completion) and not yet due.
+                $status = "CASE WHEN rr.resetat IS NOT NULL AND $cdone < rr.resetat THEN 'overdue'
+                                WHEN wn.warnfor IS NOT NULL AND $cdone <= wn.warnedat
+                                     AND (s.scheduletype NOT IN ('completion', 'lastcompletion') OR $cdone = 0
+                                          OR wn.warnfor >= $cdone + s.intervalmonths * " . (28 * DAYSECS) . ")
+                                THEN 'duesoon'
+                                WHEN $cdone > 0 OR (rr.resetat IS NULL AND es.importdate IS NOT NULL) THEN 'current'
+                                ELSE 'new' END";
+                [$fw, $fp] = $q->where(['cohort' => 'enr.userid', 'group' => 'enr.userid', 'studentemail' => 'u.email',
+                    'course' => 'enr.courseid', 'category' => 'enr.courseid',
+                    'trainer' => ['user' => 'enr.userid', 'course' => 'enr.courseid'],
+                    'recertstatus' => $status]);
+                $params = ['now' => $now, 'wnow' => $now] + $fp;
+                $body = "FROM ($live) enr
+                          JOIN {local_recertify_schedule} s ON s.courseid = enr.courseid
+                          JOIN {user} u ON u.id = enr.userid
+                          JOIN {course} c ON c.id = enr.courseid
+                          JOIN ($es) es ON es.userid = enr.userid AND es.courseid = enr.courseid
+                     LEFT JOIN {course_completions} cc ON cc.userid = enr.userid AND cc.course = enr.courseid
+                     LEFT JOIN ($rr) rr ON rr.userid = enr.userid AND rr.courseid = enr.courseid
+                     LEFT JOIN ($pv) pv ON pv.userid = enr.userid AND pv.courseid = enr.courseid
+                     LEFT JOIN ($wn) wn ON wn.userid = enr.userid AND wn.courseid = enr.courseid
+                         WHERE enr.courseid <> 1
+                           AND EXISTS (SELECT 1 FROM {role_assignments} ra
+                                         JOIN {context} ctx ON ctx.id = ra.contextid AND ctx.contextlevel = 50
+                                        WHERE ra.userid = enr.userid AND ctx.instanceid = enr.courseid
+                                          AND ra.roleid IN ($rolesql)) $fw";
+                $sql = "SELECT " . $DB->sql_concat('enr.userid', "'-'", 'enr.courseid') . " AS bcrowid,
+                               enr.userid, enr.courseid, u.firstname, u.lastname, u.firstnamephonetic,
+                               u.lastnamephonetic, u.middlename, u.alternatename, u.email, c.fullname AS course,
+                               s.enabled, s.scheduletype, s.intervalmonths, s.fixeddate,
+                               es.tstart, es.importdate, cc.timecompleted, rr.resettime, rr.resetat,
+                               pv.prevdone, wn.warnfor, $status AS rstatus
+                        $body
+                      ORDER BY CASE WHEN $status = 'overdue' THEN 1 WHEN $status = 'duesoon' THEN 2
+                                    WHEN $status = 'new' THEN 3 ELSE 4 END,
+                               rr.resettime, c.fullname, u.lastname, u.firstname";
+                $recs = $DB->get_records_sql($sql, $params, 0, $limit);
+
+                // The recertification plugin's own date arithmetic gives the next due
+                // date for learners who are not yet overdue, so the two always agree.
+                global $CFG;
+                $nextfn = null;
+                if (file_exists($CFG->dirroot . '/local/recertify/lib.php')) {
+                    require_once($CFG->dirroot . '/local/recertify/lib.php');
+                    if (function_exists('local_recertify_next_reset_time')) {
+                        $nextfn = 'local_recertify_next_reset_time';
+                    }
+                }
+                $labels = ['overdue' => ['g' => 'b', 's' => 'recert_overdue'],
+                           'duesoon' => ['g' => 'w', 's' => 'recert_duesoon'],
+                           'current' => ['g' => 'g', 's' => 'recert_current'],
+                           'new' => ['g' => 'n', 's' => 'recert_new']];
+                $rows = [];
+                foreach ($recs as $r) {
+                    $key = isset($labels[$r->rstatus]) ? $r->rstatus : 'new';
+                    $done = (int) ($r->timecompleted ?? 0);
+
+                    // Previous completion: the date the plugin captured before the reset;
+                    // failing that, a backdated (imported) enrolment start date.
+                    $prev = cell::when(null);
+                    if ((int) $r->prevdone > 0) {
+                        $prev = cell::when((int) $r->prevdone);
+                    } else if ((int) $r->importdate > 0) {
+                        $prev = cell::when((int) $r->importdate);
+                        $prev['v'] = get_string('recert_imported', 'local_beacon', $prev['v']);
+                    }
+
+                    // Due date: when the reset fell due for an overdue learner; otherwise
+                    // the next reset the schedule will make.
+                    $due = 0;
+                    if ($key === 'overdue') {
+                        $due = (int) $r->resettime;
+                    } else if (!empty($r->enabled) && $nextfn) {
+                        $sched = (object) ['scheduletype' => $r->scheduletype,
+                            'intervalmonths' => (int) $r->intervalmonths, 'fixeddate' => $r->fixeddate];
+                        // The fifth argument (the last reset) is used by local_recertify
+                        // 1.5.0's "last completion" schedule type and ignored before that.
+                        $due = (int) $nextfn($sched, (int) $r->tstart, $now, $done, (int) $r->resettime);
+                    }
+                    if (!$due && (int) $r->warnfor > 0) {
+                        $due = (int) $r->warnfor;
+                    }
+
+                    $profile = (new \moodle_url('/user/view.php',
+                        ['id' => (int) $r->userid, 'course' => (int) $r->courseid]))->out(false);
+                    $rows[] = [cell::text(self::fullname_of($r), $profile), cell::text($r->email),
+                               cell::text($r->course),
+                               cell::status(get_string($labels[$key]['s'], 'local_beacon'), $labels[$key]['g']),
+                               $prev, cell::when($due ?: null), cell::when($done ?: null),
+                               cell::when($r->resetat !== null ? (int) $r->resetat : null)];
+                }
+                return [$rows, (int) $DB->count_records_sql("SELECT COUNT(*) $body", $params)];
+            },
+        ];
+
+        $defs[] = [
             'id' => 'certification_status', 'family' => 'compliance', 'icon' => 'cert', 'grain' => 'certificate',
             'requirestable' => 'tool_certificate_issues',
             'filters' => ['daterange', 'cohort', 'certstatus'], 'datelabel' => 'col_issued',

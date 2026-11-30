@@ -2427,6 +2427,10 @@ th[data-sortdir="desc"] .bc-sort-ico::before {
     color: var(--bc-bad);
     background: var(--bc-bad-wash);
 }
+.bc-badge-n {
+    color: var(--bc-ink3);
+    background: var(--bc-line2);
+}
 
 .bc-filter-menu {
     position: fixed;

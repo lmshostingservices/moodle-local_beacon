@@ -365,5 +365,17 @@ function xmldb_local_beacon_upgrade(int $oldversion): bool {
         upgrade_plugin_savepoint(true, 2026113001, 'local', 'beacon');
     }
 
+    if ($oldversion < 2026113002) {
+        // Version 2.18.0: switch on the new Recertification status report on existing
+        // sites. It only shows on sites that have Course Recertification
+        // (local_recertify) installed.
+        $cur = get_config('local_beacon', 'enabledreports');
+        if ($cur !== false && $cur !== '' && strpos(',' . $cur . ',', ',recert_status,') === false) {
+            set_config('enabledreports', $cur . ',recert_status', 'local_beacon');
+        }
+        \cache::make('local_beacon', 'reports')->purge();
+        upgrade_plugin_savepoint(true, 2026113002, 'local', 'beacon');
+    }
+
     return true;
 }
