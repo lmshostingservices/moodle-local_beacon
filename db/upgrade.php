@@ -355,5 +355,15 @@ function xmldb_local_beacon_upgrade(int $oldversion): bool {
         upgrade_plugin_savepoint(true, 2026113000, 'local', 'beacon');
     }
 
+    if ($oldversion < 2026113001) {
+        // Version 2.17.1: switch on the new Course total check report on existing sites.
+        $cur = get_config('local_beacon', 'enabledreports');
+        if ($cur !== false && $cur !== '' && strpos(',' . $cur . ',', ',coursetotal_check,') === false) {
+            set_config('enabledreports', $cur . ',coursetotal_check', 'local_beacon');
+        }
+        \cache::make('local_beacon', 'reports')->purge();
+        upgrade_plugin_savepoint(true, 2026113001, 'local', 'beacon');
+    }
+
     return true;
 }

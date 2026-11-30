@@ -118,6 +118,46 @@ class catalogue {
     }
 
     /**
+     * Per learner per unit: how many assessment tasks there are, how many are
+     * competent, how many NYC, and when a task was last graded. Columns: userid,
+     * courseid, tasks, ctasks, nyctasks, lastgraded. Only learners in the
+     * gradebook's graded roles are included.
+     *
+     * @param bool $liveonly True: current enrolments only (needs the :now param).
+     *                       False: every enrolment, including ended or suspended.
+     * @return string SQL for a derived table.
+     */
+    public static function unit_result_aggregate_sql(bool $liveonly): string {
+        $ti = self::unit_task_items_sql();
+        $pass = self::unit_task_pass_sql('ti', 'gg');
+        $live = $liveonly ? self::live_enrolments()
+            : "SELECT ue.userid, e.courseid
+                 FROM {user_enrolments} ue
+                 JOIN {enrol} e ON e.id = ue.enrolid
+                 JOIN {user} u ON u.id = ue.userid AND u.deleted = 0
+             GROUP BY ue.userid, e.courseid";
+        $gbroles = self::gradebook_roleids();
+        $rolesql = $gbroles ? implode(',', $gbroles) : '0';
+        return "SELECT enr.userid, enr.courseid,
+                       SUM(CASE WHEN gg.excluded > 0 THEN 0 ELSE 1 END) AS tasks,
+                       SUM(CASE WHEN gg.finalgrade IS NULL OR gg.excluded > 0 THEN 0
+                                ELSE $pass END) AS ctasks,
+                       SUM(CASE WHEN gg.finalgrade IS NULL OR gg.excluded > 0 THEN 0
+                                ELSE 1 - $pass END) AS nyctasks,
+                       MAX(CASE WHEN gg.finalgrade IS NOT NULL AND (gg.excluded IS NULL OR gg.excluded = 0)
+                                THEN COALESCE(gg.timemodified, 0) ELSE 0 END) AS lastgraded
+                  FROM ($live) enr
+                  JOIN $ti ON ti.courseid = enr.courseid
+             LEFT JOIN {grade_grades} gg ON gg.itemid = ti.id AND gg.userid = enr.userid
+                 WHERE enr.courseid <> 1
+                   AND EXISTS (SELECT 1 FROM {role_assignments} ra
+                                 JOIN {context} ctx ON ctx.id = ra.contextid AND ctx.contextlevel = 50
+                                WHERE ra.userid = enr.userid AND ctx.instanceid = enr.courseid
+                                  AND ra.roleid IN ($rolesql))
+              GROUP BY enr.userid, enr.courseid";
+    }
+
+    /**
      * Which positions of a scale count as competent. Words such as "Not yet
      * competent", "NYC", "Unsatisfactory" or "Fail" never pass; words such as
      * "Competent", "C", "Satisfactory" or "Pass" do. A scale with no word Beacon
@@ -1651,7 +1691,9 @@ class catalogue {
                         ['id' => (int) $r->userid, 'course' => (int) $r->courseid]))->out(false);
                     $courseurl = (new \moodle_url('/course/view.php', ['id' => (int) $r->courseid]))->out(false);
                     if ($r->itemtype === 'course') {
-                        $item = get_string('col_coursetotal', 'local_beacon');
+                        // A Course total row is a snapshot of the total at that moment,
+                        // counting only the tasks graded by then — not a unit outcome.
+                        $item = get_string('coursetotal_atthetime', 'local_beacon');
                     } else if ($r->itemname !== null && $r->itemname !== '') {
                         $item = format_string($r->itemname);
                     } else {
@@ -1682,28 +1724,7 @@ class catalogue {
                 // unit is checked on its own: the unit is Competent only when every
                 // task is graded C (or passed). Unlike the Course total, a task with
                 // no grade yet is never treated as done.
-                $ti = self::unit_task_items_sql();
-                $pass = self::unit_task_pass_sql('ti', 'gg');
-                $live = self::live_enrolments();
-                $gbroles = self::gradebook_roleids();
-                $rolesql = $gbroles ? implode(',', $gbroles) : '0';
-                $agg = "SELECT enr.userid, enr.courseid,
-                               SUM(CASE WHEN gg.excluded > 0 THEN 0 ELSE 1 END) AS tasks,
-                               SUM(CASE WHEN gg.finalgrade IS NULL OR gg.excluded > 0 THEN 0
-                                        ELSE $pass END) AS ctasks,
-                               SUM(CASE WHEN gg.finalgrade IS NULL OR gg.excluded > 0 THEN 0
-                                        ELSE 1 - $pass END) AS nyctasks,
-                               MAX(CASE WHEN gg.finalgrade IS NOT NULL AND (gg.excluded IS NULL OR gg.excluded = 0)
-                                        THEN COALESCE(gg.timemodified, 0) ELSE 0 END) AS lastgraded
-                          FROM ($live) enr
-                          JOIN $ti ON ti.courseid = enr.courseid
-                     LEFT JOIN {grade_grades} gg ON gg.itemid = ti.id AND gg.userid = enr.userid
-                         WHERE enr.courseid <> 1
-                           AND EXISTS (SELECT 1 FROM {role_assignments} ra
-                                         JOIN {context} ctx ON ctx.id = ra.contextid AND ctx.contextlevel = 50
-                                        WHERE ra.userid = enr.userid AND ctx.instanceid = enr.courseid
-                                          AND ra.roleid IN ($rolesql))
-                      GROUP BY enr.userid, enr.courseid";
+                $agg = self::unit_result_aggregate_sql(true);
                 $status = "CASE WHEN ur.ctasks = ur.tasks THEN 'competent'
                                 WHEN ur.nyctasks > 0 THEN 'nyc' ELSE 'incomplete' END";
                 $ct100 = "CASE WHEN cgg.finalgrade IS NOT NULL AND cgg.rawgrademax > cgg.rawgrademin
@@ -1756,6 +1777,75 @@ class catalogue {
                                cell::number($nyc), cell::number($tasks - $c - $nyc),
                                cell::text($outstanding[$r->bcrowid] ?? '—', $userreport),
                                cell::text($ct), cell::when((int) $r->lastgraded ?: null)];
+                }
+                return [$rows, (int) $DB->count_records_sql("SELECT COUNT(*) $body", $params)];
+            },
+        ];
+
+        $defs[] = [
+            'id' => 'coursetotal_check', 'family' => 'assessment', 'icon' => 'check', 'grain' => 'enrolment',
+            'requirestable' => 'grade_grades_history',
+            'filters' => ['category', 'course', 'group', 'trainer', 'cohort', 'unitresult', 'daterange'],
+            'datelabel' => 'col_shown100',
+            'columns' => [['learner', 'col_learner', 'text'], ['email', 'col_email', 'text'],
+                          ['idnumber', 'col_studentid', 'text'], ['course', 'col_course', 'text'],
+                          ['shown100', 'col_shown100', 'date'], ['result', 'col_unitresult', 'status'],
+                          ['outstanding', 'col_outstanding', 'text'], ['coursetotal', 'col_coursetotalnow', 'text']],
+            'run' => function ($DB, $q, $limit) {
+                // Learners whose Course total showed 100% in Grade changes (a Course
+                // total history row at 100%) but whose unit is not Competent now:
+                // the results to re-check in a student management system. Every
+                // enrolment counts, including ended or suspended ones.
+                [$dw, $dp] = $q->where(['daterange' => ['col' => 'gh.timemodified', 'label' => 'col_shown100']]);
+                $ch = "SELECT gh.userid, gi.courseid, MAX(gh.timemodified) AS shown100
+                         FROM {grade_grades_history} gh
+                         JOIN {grade_items} gi ON gi.id = gh.itemid AND gi.itemtype = 'course'
+                        WHERE gh.action <> 3 AND gh.finalgrade IS NOT NULL
+                          AND gh.rawgrademax > gh.rawgrademin
+                          AND (gh.finalgrade - gh.rawgrademin) >= 0.995 * (gh.rawgrademax - gh.rawgrademin) $dw
+                     GROUP BY gh.userid, gi.courseid";
+                $agg = self::unit_result_aggregate_sql(false);
+                $status = "CASE WHEN ur.ctasks = ur.tasks THEN 'competent'
+                                WHEN ur.nyctasks > 0 THEN 'nyc' ELSE 'incomplete' END";
+                [$fw, $fp] = $q->where(['cohort' => 'ur.userid', 'group' => 'ur.userid', 'studentemail' => 'u.email',
+                    'course' => 'ur.courseid', 'category' => 'ur.courseid',
+                    'trainer' => ['user' => 'ur.userid', 'course' => 'ur.courseid'],
+                    'unitresult' => $status]);
+                $params = $dp + $fp;
+                $body = "FROM ($agg) ur
+                          JOIN ($ch) ch ON ch.userid = ur.userid AND ch.courseid = ur.courseid
+                          JOIN {user} u ON u.id = ur.userid
+                          JOIN {course} c ON c.id = ur.courseid
+                     LEFT JOIN {grade_items} cgi ON cgi.courseid = ur.courseid AND cgi.itemtype = 'course'
+                     LEFT JOIN {grade_grades} cgg ON cgg.itemid = cgi.id AND cgg.userid = ur.userid
+                         WHERE ur.tasks > 0 AND ur.ctasks < ur.tasks $fw";
+                $sql = "SELECT " . $DB->sql_concat('ur.userid', "'-'", 'ur.courseid') . " AS bcrowid,
+                               ur.userid, ur.courseid, ur.tasks, ur.ctasks, ur.nyctasks, ch.shown100,
+                               u.firstname, u.lastname, u.firstnamephonetic, u.lastnamephonetic,
+                               u.middlename, u.alternatename, u.email, u.idnumber, c.fullname AS course,
+                               cgg.finalgrade AS ctgrade, cgg.rawgrademin AS ctmin, cgg.rawgrademax AS ctmax
+                        $body
+                      ORDER BY ch.shown100 DESC, c.fullname, u.lastname, u.firstname";
+                $recs = $DB->get_records_sql($sql, $params, 0, $limit);
+                $outstanding = self::unit_outstanding($DB, $recs);
+                $rows = [];
+                foreach ($recs as $r) {
+                    $nyc = (int) $r->nyctasks > 0;
+                    $ct = '—';
+                    if ($r->ctgrade !== null && (float) $r->ctmax - (float) $r->ctmin > 0) {
+                        $ct = round(100 * ((float) $r->ctgrade - (float) $r->ctmin)
+                            / ((float) $r->ctmax - (float) $r->ctmin)) . '%';
+                    }
+                    $profile = (new \moodle_url('/user/view.php',
+                        ['id' => (int) $r->userid, 'course' => (int) $r->courseid]))->out(false);
+                    $userreport = (new \moodle_url('/grade/report/user/index.php',
+                        ['id' => (int) $r->courseid, 'userid' => (int) $r->userid]))->out(false);
+                    $rows[] = [cell::text(self::fullname_of($r), $profile), cell::text($r->email),
+                               cell::text((string) $r->idnumber), cell::text($r->course),
+                               cell::when((int) $r->shown100),
+                               $nyc ? cell::status(get_string('unitresult_nyc', 'local_beacon'), 'b')
+                                    : cell::status(get_string('unitresult_incomplete', 'local_beacon'), 'w'),
+                               cell::text($outstanding[$r->bcrowid] ?? '—', $userreport), cell::text($ct)];
                 }
                 return [$rows, (int) $DB->count_records_sql("SELECT COUNT(*) $body", $params)];
             },

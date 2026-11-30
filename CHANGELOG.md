@@ -2,6 +2,18 @@
 
 All notable changes to the Beacon (local_beacon) plugin are documented here.
 
+## [v2.17.1] - 2026-11-30
+- **New report: Course total check.** Lists learners whose Course total showed
+  100% in Grade changes but whose unit is not Competent now (NYC or Incomplete),
+  with student ID, the date it showed 100%, the tasks not yet C and the current
+  Course total. Use it to find student management system results that were set to
+  Competent from a Course total and need correcting. Includes ended enrolments.
+  Filter by date to the period Grade changes was used, and download as Excel.
+- **Grade changes:** Course total rows are now labelled *Course total (at that
+  time)*, and the description says plainly that a Course total row is a snapshot
+  that only counts the tasks graded by then, not a unit outcome.
+- The upgrade switches the new report on for existing sites.
+
 ## [v2.17.0] - 2026-11-30
 - **New report: Unit results.** One row per learner per unit, showing whether
   every assessment task is competent:

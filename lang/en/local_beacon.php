@@ -479,7 +479,7 @@ $string['r_forum_engagement_desc'] = 'Who is contributing to discussion and when
 $string['r_absence_alert'] = 'Student absence alert';
 $string['r_absence_alert_desc'] = 'Flags actively-enrolled students in an ongoing class who have 6 or more sessions marked Absent since they last attended (mod_attendance) — showing sessions held, attendance %, absences since last attended, days since, and the last attended date. Attended counts Present and Late; Excused / Authorised sessions are excluded from the total.';
 $string['r_grade_changes'] = 'Grade changes';
-$string['r_grade_changes_desc'] = 'Unit-level grade changes — who moved from one result to another (e.g. NYC to C, or blank to C), with the previous result, new result and date. Defaults to the last 7 days; schedule it for a weekly summary. Each row is a moment in time, and a Course total only counts tasks that had a grade then: use Unit results to decide unit outcomes.';
+$string['r_grade_changes_desc'] = 'Every grade that changed — each assessment task, and the Course total as it stood at that moment — with the previous result, new result and date. A Course total row is a snapshot: it only counts the tasks graded by then, so a learner can show 100% before every task is marked. It is not a unit outcome — use Unit results for that. Defaults to the last 7 days; schedule it for a weekly summary.';
 $string['r_grade_summary'] = 'Grade summary';
 $string['r_grade_summary_desc'] = 'The course-total grade exactly as the gradebook holds it — the right number, filtered to course totals only.';
 $string['r_inactive_learners'] = 'Inactive learners';
@@ -997,3 +997,12 @@ $string['col_lastresult'] = 'Last result';
 $string['col_lastresult_help'] = 'When a task in this unit was last graded for the learner.';
 $string['task_notgraded'] = 'not graded';
 $string['task_notreleased'] = 'marked, not released';
+
+// Course total check (v2.17.1).
+$string['coursetotal_atthetime'] = 'Course total (at that time)';
+$string['r_coursetotal_check'] = 'Course total check';
+$string['r_coursetotal_check_desc'] = 'Learners whose Course total showed 100% in Grade changes, but whose unit is not Competent now (NYC or Incomplete). Use it to find student management system results that were set to Competent from a Course total and need correcting. Includes ended enrolments. Filter the date to when the Grade changes report was used.';
+$string['col_shown100'] = 'Showed 100%';
+$string['col_shown100_help'] = 'The latest date the learner’s Course total was at 100% in grade history — what the Grade changes report showed. Within the chosen date range when one is set.';
+$string['col_studentid'] = 'Student ID';
+$string['col_studentid_help'] = 'The learner’s ID number from their Moodle profile.';

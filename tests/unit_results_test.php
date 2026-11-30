@@ -169,4 +169,81 @@ final class unit_results_test extends \advanced_testcase {
         $this->assertSame([2], catalogue::scale_passing_positions(['Unsatisfactory', 'Satisfactory']));
         $this->assertSame([3], catalogue::scale_passing_positions(['Bronze', 'Silver', 'Gold']));
     }
+
+    /**
+     * Jorge's real case: numeric tasks. Tasks 1–2 at 100% put his Course total at
+     * 100% in Grade changes; Tasks 3–4 then graded 28% and 35% bring it down. The
+     * Course total check lists him (NYC); a learner who stayed Competent is not
+     * listed; an ended enrolment still is.
+     */
+    public function test_coursetotal_check(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $gen = $this->getDataGenerator();
+        $this->setAdminUser();
+        $course = $gen->create_course(['fullname' => 'BSBLDR811 Lead strategic transformation']);
+        $users = [];
+        foreach (['jorge', 'ok', 'ended', 'later'] as $k) {
+            $users[$k] = $gen->create_user(['firstname' => ucfirst($k), 'lastname' => 'Learner',
+                'idnumber' => 'AIOP-' . $k]);
+            $gen->enrol_user($users[$k]->id, $course->id, 'student');
+        }
+        $items = [];
+        for ($i = 1; $i <= 4; $i++) {
+            $items[$i] = new \grade_item($gen->create_grade_item(['courseid' => $course->id,
+                'itemname' => "Assessment Task $i", 'grademax' => 100]), false);
+        }
+        $grade = function (string $who, int $task, float $g) use ($items, $users, $course) {
+            $items[$task]->update_final_grade($users[$who]->id, $g, 'gradebook');
+            grade_force_full_regrading($course->id);
+            grade_regrade_final_grades($course->id);
+        };
+        // Jorge: 100% Course total after Tasks 1–2, then 28% and 34.62%.
+        $grade('jorge', 1, 100);
+        $grade('jorge', 2, 100);
+        $grade('jorge', 3, 28);
+        $grade('jorge', 4, 34.62);
+        // Ok: every task 100%.
+        foreach ([1, 2, 3, 4] as $t) {
+            $grade('ok', $t, 100);
+        }
+        // Ended: 100% after Tasks 1–2, Tasks 3–4 never graded; enrolment has since ended.
+        $grade('ended', 1, 100);
+        $grade('ended', 2, 100);
+        $DB->set_field('user_enrolments', 'timeend', time() - DAYSECS, ['userid' => $users['ended']->id]);
+        // The Course total snapshot Grade changes showed for them (as on a live site).
+        $cgi = \grade_item::fetch_course_item($course->id);
+        $DB->insert_record('grade_grades_history', ['action' => 2, 'oldid' => 0, 'source' => 'aggregation',
+            'timemodified' => time(), 'loggeduser' => 2, 'itemid' => $cgi->id, 'userid' => $users['ended']->id,
+            'rawgrademax' => 200, 'rawgrademin' => 0, 'finalgrade' => 200, 'hidden' => 0, 'locked' => 0,
+            'locktime' => 0, 'exported' => 0, 'overridden' => 0, 'excluded' => 0, 'feedbackformat' => 0,
+            'informationformat' => 0]);
+        // Later: never at 100% (Task 1 at 50%) — not listed.
+        $grade('later', 1, 50);
+
+        $ctx = \context_system::instance();
+        $res = catalogue::report('coursetotal_check')->run(new filterset($ctx, []), 100);
+        $rows = $this->bylearner($res);
+        $this->assertSame(['Ended', 'Jorge'], (function ($k) {
+            sort($k);
+            return $k;
+        })(array_keys($rows)));
+        $j = $rows['Jorge'];
+        $this->assertSame('AIOP-jorge', $j[2]['v']);
+        $this->assertSame('NYC', $j[5]['v']);
+        $this->assertSame('Assessment Task 3 (28%); Assessment Task 4 (35%)', $j[6]['v']);
+        $this->assertSame('66%', $j[7]['v']);
+        $this->assertSame('Incomplete', $rows['Ended'][5]['v']);
+
+        // The Unit results report shows Jorge as NYC too.
+        $ur = $this->bylearner(catalogue::report('unit_results')->run(new filterset($ctx, []), 100));
+        $this->assertSame('NYC', $ur['Jorge'][3]['v']);
+        $this->assertSame('Competent', $ur['Ok'][3]['v']);
+
+        // Grade changes labels Course total rows as a snapshot.
+        $gc = catalogue::report('grade_changes')->run(new filterset($ctx, []), 500);
+        $labels = array_unique(array_map(fn($r) => $r[3]['v'], $gc['rows']));
+        $this->assertContains('Course total (at that time)', $labels);
+        $this->assertNotContains('Course total', $labels);
+    }
 }
