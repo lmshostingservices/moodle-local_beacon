@@ -81,6 +81,235 @@ class catalogue {
         return fullname($user);
     }
 
+    /**
+     * Role ids whose holders appear in the gradebook (site setting "Graded
+     * roles", normally Student), so teachers enrolled in a unit are not listed
+     * as learners with nothing graded.
+     *
+     * @return int[]
+     */
+    private static function gradebook_roleids(): array {
+        global $CFG;
+        $ids = array_values(array_filter(array_map('intval', explode(',', (string) ($CFG->gradebookroles ?? '')))));
+        if (!$ids) {
+            $ids = array_map('intval', array_keys(get_archetype_roles('student')));
+        }
+        return $ids;
+    }
+
+    /**
+     * The assessment tasks of every unit, as a derived table aliased "ti": each
+     * graded activity and gradebook item with a grade or scale, except
+     * attendance, activities being deleted and items weighted 0 (Natural).
+     *
+     * @return string
+     */
+    private static function unit_task_items_sql(): string {
+        return "(SELECT gi.id, gi.courseid, gi.itemname, gi.itemtype, gi.itemmodule, gi.iteminstance,
+                        gi.gradetype, gi.scaleid, gi.grademin, gi.grademax, gi.gradepass, gi.sortorder
+                   FROM {grade_items} gi
+              LEFT JOIN {modules} md ON md.name = gi.itemmodule
+              LEFT JOIN {course_modules} tcm ON tcm.course = gi.courseid AND tcm.module = md.id
+                        AND tcm.instance = gi.iteminstance
+                  WHERE gi.itemtype IN ('mod', 'manual') AND gi.gradetype IN (1, 2)
+                    AND (gi.itemmodule IS NULL OR gi.itemmodule <> 'attendance')
+                    AND (gi.itemtype = 'manual' OR (tcm.id IS NOT NULL AND tcm.deletioninprogress = 0))
+                    AND NOT (gi.weightoverride = 1 AND gi.aggregationcoef2 = 0)) ti";
+    }
+
+    /**
+     * Which positions of a scale count as competent. Words such as "Not yet
+     * competent", "NYC", "Unsatisfactory" or "Fail" never pass; words such as
+     * "Competent", "C", "Satisfactory" or "Pass" do. A scale with no word Beacon
+     * recognises passes on its top value only.
+     *
+     * @param string[] $words Scale items in order.
+     * @return int[] Passing 1-based positions.
+     */
+    public static function scale_passing_positions(array $words): array {
+        $neg = '/\b(not\s*yet|nyc|nys|not\s+competent|not\s+satisfactory|unsatisfactory|fail(ed)?|incomplete'
+            . '|resubmit|not\s+achieved|not\s+passed|no)\b/i';
+        $pos = '/\b(competent|satisfactory|pass(ed)?|achieved|complete(d)?|yes)\b/i';
+        $out = [];
+        $known = false;
+        foreach (array_values($words) as $i => $w) {
+            $w = trim($w);
+            if (preg_match($neg, $w) || in_array(strtoupper($w), ['NS', 'U', 'N'], true)) {
+                $known = true;
+                continue;
+            }
+            if (preg_match($pos, $w) || in_array(strtoupper($w), ['C', 'S', 'P', 'Y'], true)) {
+                $known = true;
+                $out[] = $i + 1;
+            }
+        }
+        if (!$out && !$known && $words) {
+            $out[] = count($words);
+        } else if (!$out && $words) {
+            // Only negative words recognised: the top value that is not negative passes.
+            for ($i = count($words); $i >= 1; $i--) {
+                if (!preg_match($neg, trim($words[$i - 1]))) {
+                    $out[] = $i;
+                    break;
+                }
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Passing positions for every scale on the site, keyed by scale id.
+     *
+     * @return array<int,int[]>
+     */
+    private static function scale_pass_map(): array {
+        global $DB;
+        $map = [];
+        foreach ($DB->get_records('scale', null, '', 'id, scale') as $sc) {
+            $map[(int) $sc->id] = self::scale_passing_positions(explode(',', $sc->scale));
+        }
+        return $map;
+    }
+
+    /**
+     * SQL giving 1 when a graded task counts as competent, else 0. The task's
+     * Grade to pass is used when set; otherwise a scale passes on its competent
+     * word (see scale_passing_positions) and a points grade must be full marks.
+     *
+     * @param string $ti Task item alias.
+     * @param string $gg Grade alias.
+     * @return string
+     */
+    private static function unit_task_pass_sql(string $ti, string $gg): string {
+        $keys = [];
+        foreach (self::scale_pass_map() as $sid => $positions) {
+            foreach ($positions as $p) {
+                $keys[] = (int) $sid * 1000 + (int) $p;
+            }
+        }
+        $scalecond = $keys ? "($ti.scaleid * 1000 + ROUND($gg.finalgrade, 0)) IN (" . implode(',', $keys) . ")" : '1 = 0';
+        return "(CASE WHEN $ti.gradepass > 0 THEN
+                          CASE WHEN $gg.finalgrade >= $ti.gradepass - 0.00001 THEN 1 ELSE 0 END
+                      WHEN $ti.gradetype = 2 THEN CASE WHEN $scalecond THEN 1 ELSE 0 END
+                      ELSE CASE WHEN $gg.finalgrade >= $ti.grademax - 0.00001 THEN 1 ELSE 0 END END)";
+    }
+
+    /**
+     * For each learner/unit row, the tasks that are not yet competent, e.g.
+     * "Task 3 (NYC); Task 4 (not graded – marked, not released)". Same rules as
+     * unit_task_pass_sql, applied in PHP to the rows on the page only.
+     *
+     * @param \moodle_database $DB Database.
+     * @param array $recs Rows keyed by "userid-courseid" with userid and courseid.
+     * @return array<string,string>
+     */
+    private static function unit_outstanding(\moodle_database $DB, array $recs): array {
+        if (!$recs) {
+            return [];
+        }
+        $courses = [];
+        $users = [];
+        foreach ($recs as $r) {
+            $courses[(int) $r->courseid] = true;
+            $users[(int) $r->userid] = true;
+        }
+        [$cin, $cp] = $DB->get_in_or_equal(array_keys($courses), SQL_PARAMS_NAMED, 'uoc');
+        $items = $DB->get_records_sql("SELECT ti.* FROM " . self::unit_task_items_sql()
+            . " WHERE ti.courseid $cin ORDER BY ti.sortorder", $cp);
+        if (!$items) {
+            return [];
+        }
+        [$iin, $ip] = $DB->get_in_or_equal(array_keys($items), SQL_PARAMS_NAMED, 'uoi');
+        [$uin, $up] = $DB->get_in_or_equal(array_keys($users), SQL_PARAMS_NAMED, 'uou');
+        $grades = [];
+        $rs = $DB->get_recordset_sql("SELECT id, itemid, userid, finalgrade, excluded FROM {grade_grades}
+                                       WHERE itemid $iin AND userid $uin", $ip + $up);
+        foreach ($rs as $g) {
+            $grades[(int) $g->itemid . '-' . (int) $g->userid] = $g;
+        }
+        $rs->close();
+
+        // Assignments marked but held back by the marking workflow: the learner
+        // and the gradebook see no grade until the result is released.
+        $held = [];
+        $assignids = [];
+        foreach ($items as $it) {
+            if ($it->itemmodule === 'assign') {
+                $assignids[(int) $it->iteminstance] = true;
+            }
+        }
+        if ($assignids) {
+            [$ain, $ap] = $DB->get_in_or_equal(array_keys($assignids), SQL_PARAMS_NAMED, 'uoa');
+            [$uin2, $up2] = $DB->get_in_or_equal(array_keys($users), SQL_PARAMS_NAMED, 'uov');
+            $rs = $DB->get_recordset_sql("SELECT uf.id, uf.assignment, uf.userid
+                                            FROM {assign_user_flags} uf
+                                            JOIN {assign} a ON a.id = uf.assignment AND a.markingworkflow = 1
+                                           WHERE uf.assignment $ain AND uf.userid $uin2
+                                             AND uf.workflowstate IS NOT NULL AND uf.workflowstate <> ''
+                                             AND uf.workflowstate <> 'released'
+                                             AND EXISTS (SELECT 1 FROM {assign_grades} ag
+                                                          WHERE ag.assignment = uf.assignment
+                                                            AND ag.userid = uf.userid AND ag.grade >= 0)",
+                $ap + $up2);
+            foreach ($rs as $h) {
+                $held[(int) $h->assignment . '-' . (int) $h->userid] = true;
+            }
+            $rs->close();
+        }
+
+        $scales = [];
+        foreach ($DB->get_records('scale', null, '', 'id, scale') as $sc) {
+            $scales[(int) $sc->id] = array_map('trim', explode(',', $sc->scale));
+        }
+        $passmap = self::scale_pass_map();
+        $notgraded = get_string('task_notgraded', 'local_beacon');
+        $notreleased = get_string('task_notreleased', 'local_beacon');
+
+        $out = [];
+        foreach ($recs as $key => $r) {
+            $parts = [];
+            foreach ($items as $it) {
+                if ((int) $it->courseid !== (int) $r->courseid) {
+                    continue;
+                }
+                $g = $grades[(int) $it->id . '-' . (int) $r->userid] ?? null;
+                if ($g && (int) $g->excluded > 0) {
+                    continue;
+                }
+                $name = ($it->itemname !== null && $it->itemname !== '') ? format_string($it->itemname)
+                    : get_string('col_gradeitem', 'local_beacon');
+                if (!$g || $g->finalgrade === null) {
+                    $why = ($it->itemmodule === 'assign' && isset($held[(int) $it->iteminstance . '-' . (int) $r->userid]))
+                        ? $notreleased : $notgraded;
+                    $parts[] = "$name ($why)";
+                    continue;
+                }
+                $fg = (float) $g->finalgrade;
+                if ((float) $it->gradepass > 0) {
+                    $ok = $fg >= (float) $it->gradepass - 0.00001;
+                } else if ((int) $it->gradetype === 2) {
+                    $ok = in_array((int) round($fg), $passmap[(int) $it->scaleid] ?? [], true);
+                } else {
+                    $ok = $fg >= (float) $it->grademax - 0.00001;
+                }
+                if ($ok) {
+                    continue;
+                }
+                if ((int) $it->gradetype === 2) {
+                    $idx = (int) round($fg);
+                    $shown = $scales[(int) $it->scaleid][$idx - 1] ?? ('#' . $idx);
+                } else {
+                    $range = (float) $it->grademax - (float) $it->grademin;
+                    $shown = $range > 0 ? round(100 * ($fg - (float) $it->grademin) / $range) . '%'
+                        : rtrim(rtrim(number_format($fg, 2, '.', ''), '0'), '.');
+                }
+                $parts[] = "$name ($shown)";
+            }
+            $out[$key] = $parts ? implode('; ', $parts) : '—';
+        }
+        return $out;
+    }
+
 
     /**
      * One of the low-annotation report's minimums (admin setting), clamped to
@@ -1435,6 +1664,100 @@ class catalogue {
                                cell::when((int) $r->changed)];
                 }
                 return [$rows, $DB->count_records_sql("SELECT COUNT(*) $body", $params)];
+            },
+        ];
+
+        $defs[] = [
+            'id' => 'unit_results', 'family' => 'assessment', 'icon' => 'check', 'grain' => 'enrolment',
+            'requirestable' => 'grade_grades',
+            'filters' => ['category', 'course', 'group', 'trainer', 'cohort', 'unitresult', 'coursetotal', 'daterange'],
+            'datelabel' => 'col_lastresult',
+            'columns' => [['learner', 'col_learner', 'text'], ['email', 'col_email', 'text'],
+                          ['course', 'col_course', 'text'], ['result', 'col_unitresult', 'status'],
+                          ['ctasks', 'col_tasksc', 'number'], ['nyctasks', 'col_tasksnyc', 'number'],
+                          ['blanktasks', 'col_tasksnotgraded', 'number'], ['outstanding', 'col_outstanding', 'text'],
+                          ['coursetotal', 'col_coursetotalnow', 'text'], ['last', 'col_lastresult', 'date']],
+            'run' => function ($DB, $q, $limit) {
+                // One row per learner per unit (course). Every assessment task in the
+                // unit is checked on its own: the unit is Competent only when every
+                // task is graded C (or passed). Unlike the Course total, a task with
+                // no grade yet is never treated as done.
+                $ti = self::unit_task_items_sql();
+                $pass = self::unit_task_pass_sql('ti', 'gg');
+                $live = self::live_enrolments();
+                $gbroles = self::gradebook_roleids();
+                $rolesql = $gbroles ? implode(',', $gbroles) : '0';
+                $agg = "SELECT enr.userid, enr.courseid,
+                               SUM(CASE WHEN gg.excluded > 0 THEN 0 ELSE 1 END) AS tasks,
+                               SUM(CASE WHEN gg.finalgrade IS NULL OR gg.excluded > 0 THEN 0
+                                        ELSE $pass END) AS ctasks,
+                               SUM(CASE WHEN gg.finalgrade IS NULL OR gg.excluded > 0 THEN 0
+                                        ELSE 1 - $pass END) AS nyctasks,
+                               MAX(CASE WHEN gg.finalgrade IS NOT NULL AND (gg.excluded IS NULL OR gg.excluded = 0)
+                                        THEN COALESCE(gg.timemodified, 0) ELSE 0 END) AS lastgraded
+                          FROM ($live) enr
+                          JOIN $ti ON ti.courseid = enr.courseid
+                     LEFT JOIN {grade_grades} gg ON gg.itemid = ti.id AND gg.userid = enr.userid
+                         WHERE enr.courseid <> 1
+                           AND EXISTS (SELECT 1 FROM {role_assignments} ra
+                                         JOIN {context} ctx ON ctx.id = ra.contextid AND ctx.contextlevel = 50
+                                        WHERE ra.userid = enr.userid AND ctx.instanceid = enr.courseid
+                                          AND ra.roleid IN ($rolesql))
+                      GROUP BY enr.userid, enr.courseid";
+                $status = "CASE WHEN ur.ctasks = ur.tasks THEN 'competent'
+                                WHEN ur.nyctasks > 0 THEN 'nyc' ELSE 'incomplete' END";
+                $ct100 = "CASE WHEN cgg.finalgrade IS NOT NULL AND cgg.rawgrademax > cgg.rawgrademin
+                                    AND cgg.finalgrade >= cgg.rawgrademax - 0.00001 THEN 1 ELSE 0 END";
+                [$fw, $fp] = $q->where(['cohort' => 'ur.userid', 'group' => 'ur.userid', 'studentemail' => 'u.email',
+                    'course' => 'ur.courseid', 'category' => 'ur.courseid',
+                    'trainer' => ['user' => 'ur.userid', 'course' => 'ur.courseid'],
+                    'unitresult' => $status, 'coursetotal' => $ct100,
+                    'daterange' => ['col' => 'ur.lastgraded', 'label' => 'col_lastresult']]);
+                $params = ['now' => time()] + $fp;
+                $body = "FROM ($agg) ur
+                          JOIN {user} u ON u.id = ur.userid
+                          JOIN {course} c ON c.id = ur.courseid
+                     LEFT JOIN {grade_items} cgi ON cgi.courseid = ur.courseid AND cgi.itemtype = 'course'
+                     LEFT JOIN {grade_grades} cgg ON cgg.itemid = cgi.id AND cgg.userid = ur.userid
+                         WHERE ur.tasks > 0 $fw";
+                $sql = "SELECT " . $DB->sql_concat('ur.userid', "'-'", 'ur.courseid') . " AS bcrowid,
+                               ur.userid, ur.courseid, ur.tasks, ur.ctasks, ur.nyctasks, ur.lastgraded,
+                               u.firstname, u.lastname, u.firstnamephonetic, u.lastnamephonetic,
+                               u.middlename, u.alternatename, u.email, c.fullname AS course,
+                               cgg.finalgrade AS ctgrade, cgg.rawgrademin AS ctmin, cgg.rawgrademax AS ctmax
+                        $body
+                      ORDER BY ur.lastgraded DESC, c.fullname, u.lastname, u.firstname";
+                $recs = $DB->get_records_sql($sql, $params, 0, $limit);
+                $outstanding = self::unit_outstanding($DB, $recs);
+
+                $labels = ['competent' => [get_string('unitresult_competent', 'local_beacon'), 'g'],
+                           'nyc' => [get_string('unitresult_nyc', 'local_beacon'), 'b'],
+                           'incomplete' => [get_string('unitresult_incomplete', 'local_beacon'), 'w']];
+                $rows = [];
+                foreach ($recs as $r) {
+                    $tasks = (int) $r->tasks;
+                    $c = (int) $r->ctasks;
+                    $nyc = (int) $r->nyctasks;
+                    $key = $c === $tasks ? 'competent' : ($nyc > 0 ? 'nyc' : 'incomplete');
+                    $ct = '—';
+                    if ($r->ctgrade !== null && (float) $r->ctmax - (float) $r->ctmin > 0) {
+                        $ct = round(100 * ((float) $r->ctgrade - (float) $r->ctmin)
+                            / ((float) $r->ctmax - (float) $r->ctmin)) . '%';
+                    }
+                    $profile = (new \moodle_url('/user/view.php',
+                        ['id' => (int) $r->userid, 'course' => (int) $r->courseid]))->out(false);
+                    $userreport = (new \moodle_url('/grade/report/user/index.php',
+                        ['id' => (int) $r->courseid, 'userid' => (int) $r->userid]))->out(false);
+                    $rows[] = [cell::text(self::fullname_of($r), $profile), cell::text($r->email),
+                               cell::text($r->course),
+                               cell::status($labels[$key][0], $labels[$key][1]),
+                               cell::number($c, get_string('tasksof', 'local_beacon',
+                                   (object) ['n' => $c, 'total' => $tasks])),
+                               cell::number($nyc), cell::number($tasks - $c - $nyc),
+                               cell::text($outstanding[$r->bcrowid] ?? '—', $userreport),
+                               cell::text($ct), cell::when((int) $r->lastgraded ?: null)];
+                }
+                return [$rows, (int) $DB->count_records_sql("SELECT COUNT(*) $body", $params)];
             },
         ];
 

@@ -343,5 +343,17 @@ function xmldb_local_beacon_upgrade(int $oldversion): bool {
         upgrade_plugin_savepoint(true, 2026112400, 'local', 'beacon');
     }
 
+    if ($oldversion < 2026113000) {
+        // Version 2.17.0: switch on the new Unit results report on existing sites
+        // (every site saves its report selection at install, so a report added later
+        // stays hidden unless it is appended here).
+        $cur = get_config('local_beacon', 'enabledreports');
+        if ($cur !== false && $cur !== '' && strpos(',' . $cur . ',', ',unit_results,') === false) {
+            set_config('enabledreports', $cur . ',unit_results', 'local_beacon');
+        }
+        \cache::make('local_beacon', 'reports')->purge();
+        upgrade_plugin_savepoint(true, 2026113000, 'local', 'beacon');
+    }
+
     return true;
 }

@@ -2,6 +2,35 @@
 
 All notable changes to the Beacon (local_beacon) plugin are documented here.
 
+## [v2.17.0] - 2026-11-30
+- **New report: Unit results.** One row per learner per unit, showing whether
+  every assessment task is competent:
+  - **Unit result:** *Competent* only when every task is graded C (or meets its
+    Grade to pass). *NYC* when any task is NYC. *Incomplete* when nothing is NYC
+    but a task has no grade yet.
+  - **Tasks C** (e.g. 2 of 4), **NYC** and **Not graded** counts.
+  - **Tasks not yet C** names each outstanding task with its result, e.g.
+    "Assessment Task 3 (not graded); Assessment Task 4 (marked, not released)".
+    "Marked, not released" picks up assignments graded but held by the marking
+    workflow, which the gradebook does not yet count. Click it to open the
+    learner's gradebook.
+  - **Course total** as the gradebook shows it now, side by side.
+  - Filters: category, course, group, trainer, cohort, **Unit result**, **Course
+    total** (Reached 100% / Did not reach 100%) and last result date. Combine
+    *Course total: Reached 100%* with *Unit result: NYC + Incomplete* to find
+    learners whose Course total says 100% but who are not competent.
+  - Why: with Natural aggregation and "Exclude empty grades" (Moodle's default),
+    the Course total only counts tasks that have a grade. A learner with 2 of 4
+    tasks graded C shows 100%. The Course total is not a safe signal for
+    competency.
+  - Tasks are every graded activity and gradebook item, except attendance and
+    items weighted 0. Scale words are read so that *Not Yet Competent*, *NYC*,
+    *Unsatisfactory* or *Fail* never count as competent, whatever order the scale
+    is in. Only learners in the gradebook's graded roles are listed.
+- Grade changes and Marked assessments descriptions now point to Unit results for
+  deciding unit outcomes.
+- The upgrade switches the new report on for existing sites.
+
 ## [v2.16.1] - 2026-11-24
 - **Course total on the marking reports.** Moodle recalculates a learner's Course
   total the moment a task is marked. Beacon now ties that change to the marking:

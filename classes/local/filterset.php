@@ -36,7 +36,7 @@ namespace local_beacon\local;
  * a column in its filter map):
  *   entity multi-selects  cohort · group · course · category · role · auth · enrolmethod
  *   date range            daterange (with one-click presets)
- *   single-column bands   idle · certstatus · policystatus · proficiency · contextlevel · coursetotal
+ *   single-column bands   idle · certstatus · policystatus · proficiency · contextlevel · coursetotal · unitresult
  */
 class filterset {
     /** @var \context The report context. */
@@ -80,6 +80,7 @@ class filterset {
         'gradeband'    => ['high', 'mid', 'low'],
         'progressband' => ['complete', 'inprogress', 'notstarted'],
         'coursetotal'  => ['reached', 'notreached'],
+        'unitresult'   => ['competent', 'nyc', 'incomplete'],
     ];
 
     /** Preset tokens for the date-range filter. */
@@ -903,6 +904,12 @@ class filterset {
                 case 'coursetotal':
                     // Column $col is a 0/1 flag: did this marking take the Course total to 100%.
                     $or[] = ($t === 'reached') ? "$col = 1" : "$col = 0";
+                    break;
+                case 'unitresult':
+                    // Column $col is an expression giving competent / nyc / incomplete.
+                    $p = 'bcf' . ($this->seq++);
+                    $or[] = "$col = :$p";
+                    $params[$p] = $t;
                     break;
                 case 'progressband':
                     // Column $col is a 0–100 progress expression; thresholds are constants.
