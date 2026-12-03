@@ -127,8 +127,12 @@ final class marking_activity_test extends \advanced_testcase {
             $obj = quiz_attempt::create($attempt->id);
             $obj->get_question_usage()->manual_grade(2, 'Good', 0.86, FORMAT_HTML);
             \question_engine::save_questions_usage_by_activity($obj->get_question_usage());
-            $DB->set_field('quiz_attempts', 'sumgrades', $obj->get_question_usage()->get_total_mark(),
-                ['id' => $attempt->id]);
+            $DB->set_field(
+                'quiz_attempts',
+                'sumgrades',
+                $obj->get_question_usage()->get_total_mark(),
+                ['id' => $attempt->id]
+            );
             $quizobj->get_grade_calculator()->recompute_final_grade($this->s[$k]->id);
         }
 
@@ -192,7 +196,9 @@ final class marking_activity_test extends \advanced_testcase {
         $this->assertSame(6, $all['total']);
 
         $t1 = catalogue::report('marked_assessments')->run(
-            filterset::from_params($ctx, ['f_trainer' => [$this->t1->id]]), 100);
+            filterset::from_params($ctx, ['f_trainer' => [$this->t1->id]]),
+            100
+        );
         $this->assertSame(4, $t1['total']);
         $results = [];
         foreach ($t1['rows'] as $r) {
@@ -209,7 +215,9 @@ final class marking_activity_test extends \advanced_testcase {
 
         // Marking activity with the same filter shows just that trainer.
         $sum = catalogue::report('marking_activity')->run(
-            filterset::from_params($ctx, ['f_trainer' => [$this->t2->id]]), 100);
+            filterset::from_params($ctx, ['f_trainer' => [$this->t2->id]]),
+            100
+        );
         $this->assertSame(1, $sum['total']);
         $this->assertSame('Tom Grouped', $sum['rows'][0][0]['v']);
     }
@@ -242,8 +250,10 @@ final class marking_activity_test extends \advanced_testcase {
         $ctx = \context_system::instance();
         $def = catalogue::report('marked_assessments')->run(new filterset($ctx, []), 100);
         $this->assertSame(3, $def['total'], 'Default window is the last 30 days');
-        $range = catalogue::report('marked_assessments')->run(filterset::from_params($ctx,
-            ['f_from' => userdate($old - DAYSECS, '%Y-%m-%d')]), 100);
+        $range = catalogue::report('marked_assessments')->run(filterset::from_params(
+            $ctx,
+            ['f_from' => userdate($old - DAYSECS, '%Y-%m-%d', 99, false)]
+        ), 100);
         $this->assertSame(6, $range['total']);
     }
 
@@ -316,11 +326,15 @@ final class marking_activity_test extends \advanced_testcase {
         $this->assertStringEndsWith('→ 80%', $moves['1']);
 
         $reached = catalogue::report('marked_assessments')->run(
-            filterset::from_params($ctx, ['f_coursetotal' => ['reached']]), 100);
+            filterset::from_params($ctx, ['f_coursetotal' => ['reached']]),
+            100
+        );
         $this->assertSame(1, $reached['total']);
         $this->assertSame('2', $reached['rows'][0][6]['v']);
         $not = catalogue::report('marked_assessments')->run(
-            filterset::from_params($ctx, ['f_coursetotal' => ['notreached']]), 100);
+            filterset::from_params($ctx, ['f_coursetotal' => ['notreached']]),
+            100
+        );
         $this->assertSame(1, $not['total']);
     }
 }

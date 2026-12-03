@@ -32,7 +32,6 @@ namespace local_beacon\local\studio;
  * APT. Includes the when-NOT-to-chart guards an AoI image-guesser lacks.
  */
 class viz {
-
     /** @var string[] Beacon's categorical palette, magenta-led. */
     private const PALETTE = ['#c3037c', '#7f10f9', '#0176ee', '#12b886', '#fe8500',
                              '#e8368f', '#9775fa', '#4dabf7', '#38d9a9', '#ffa94d'];

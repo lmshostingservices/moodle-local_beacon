@@ -43,7 +43,7 @@ class export {
      */
     private static function filename(report $report): string {
         $name = clean_filename(strtolower(str_replace(' ', '-', $report->name())));
-        return 'beacon-' . $name . '-' . userdate(time(), '%Y%m%d');
+        return 'beacon-' . $name . '-' . userdate(time(), '%Y%m%d', 99, false);
     }
 
     /**
@@ -62,7 +62,8 @@ class export {
      * @param report $report Report.
      * @param array $rows Rows of cells.
      * @param \context $context Context.
-     * @return void
+     * @param string|null $subject Optional subtitle line.
+     * @return \pdf
      */
     private static function build_pdf(report $report, array $rows, \context $context, ?string $subject = null): \pdf {
         global $CFG, $SITE;
@@ -213,6 +214,7 @@ class export {
      * @param report $report Report.
      * @param array $rows Rows of cells.
      * @param \context $context Context.
+     * @param string|null $subject Optional subtitle line.
      * @return void
      */
     public static function pdf(report $report, array $rows, \context $context, ?string $subject = null): void {
@@ -239,6 +241,7 @@ class export {
      *
      * @param report $report Report.
      * @param array $rows Rows of cells.
+     * @param string|null $subject Optional subtitle line.
      * @return void
      */
     public static function csv(report $report, array $rows, ?string $subject = null): void {

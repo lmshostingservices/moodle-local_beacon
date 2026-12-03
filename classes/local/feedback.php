@@ -35,8 +35,6 @@
 
 namespace local_beacon\local;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Loads and summarises survey feedback by course, workshop, workshop date, customer and cohort.
  */
@@ -224,8 +222,13 @@ class feedback {
      *   (cohort and viewer scope applied), for the response rate.
      *   scoped: whether a workshop, customer or date filter restricted respondents to bookings.
      */
-    public static function responses(\stdClass $survey, array $questions, filterset $q,
-            array $workshopids = [], array $customers = []): array {
+    public static function responses(
+        \stdClass $survey,
+        array $questions,
+        filterset $q,
+        array $workshopids = [],
+        array $customers = []
+    ): array {
         global $DB;
 
         $courseid = (int) $survey->course;

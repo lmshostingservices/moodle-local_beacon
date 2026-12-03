@@ -35,7 +35,6 @@ use local_beacon\local\roles;
  * by construction, always read-only, always teacher-scoped, and always capped.
  */
 class engine {
-
     /** @var int Hard row cap on any result. */
     private const MAXROWS = 500;
 
@@ -62,22 +61,29 @@ class engine {
         // request asks for one: "course completion rate" is one number, not a
         // per-course table, even though it mentions "course".
         $groupnoun = null;
-        if (preg_match('/ (?:by|per|grouped by|split by|broken down by|for each|in each|across each|each|across) ([a-z]+)/',
-                $norm, $gm)) {
+        if (
+            preg_match(
+                '/ (?:by|per|grouped by|split by|broken down by|for each|in each|across each|each|across) ([a-z]+)/',
+                $norm,
+                $gm
+            )
+        ) {
             $groupnoun = $gm[1];
-            // "by completion", "by pass rate" name a measure, not a group-by — don't
+            // Phrases like "by completion" or "by pass rate" name a measure, not a group-by — don't
             // let them be misread as a dimension (e.g. "rank courses by completion").
-            if (in_array($groupnoun, ['completion', 'completions', 'pass', 'score', 'scores',
-                                      'rate', 'rates', 'average', 'count', 'total', 'number'], true)) {
+            if (
+                in_array($groupnoun, ['completion', 'completions', 'pass', 'score', 'scores',
+                                      'rate', 'rates', 'average', 'count', 'total', 'number'], true)
+            ) {
                 $groupnoun = null;
             }
         }
         $temporal = self::has_any($norm, ['monthly', 'over time', 'trend', 'per month', 'by month', 'each month']);
 
         // 1. Score each subject by how many of its words (subject/measure/dimension
-        //    synonyms) appear in the request, plus a strong bonus if it can satisfy
-        //    the requested group-by. Subjects that cannot count the requested people
-        //    (e.g. quiz results for teachers) are skipped.
+        // synonyms) appear in the request, plus a strong bonus if it can satisfy
+        // the requested group-by. Subjects that cannot count the requested people
+        // (e.g. quiz results for teachers) are skipped.
         $canexact = [];
         if ($groupnoun !== null) {
             foreach ($subjects as $sid => $s) {
@@ -86,7 +92,8 @@ class engine {
                 }
             }
         }
-        $best = null; $bestscore = 0;
+        $best = null;
+        $bestscore = 0;
         foreach ($subjects as $sid => $s) {
             if (!in_array($who, $s['roles'], true)) {
                 continue;
@@ -106,7 +113,8 @@ class engine {
                 $score += 1;
             }
             if ($score > $bestscore) {
-                $bestscore = $score; $best = $sid;
+                $bestscore = $score;
+                $best = $sid;
             }
         }
         if ($best === null) {
@@ -116,16 +124,21 @@ class engine {
         $subject = $subjects[$best];
 
         // 2. Measure: prefer a specific (non-default) measure whose synonym is
-        //    present; fall back to the subject's default. This keeps generic words
-        //    like "how many" from overriding "pass rate" or "learners".
-        $measureid = null; $mscore = 0; $defaultid = null;
+        // present; fall back to the subject's default. This keeps generic words
+        // like "how many" from overriding "pass rate" or "learners".
+        $measureid = null;
+        $mscore = 0;
+        $defaultid = null;
         foreach ($subject['measures'] as $mid => $m) {
             if (!empty($m['default'])) {
                 $defaultid = $mid;
                 continue;
             }
             $h = self::phrase_weight($norm, $m['syn']);
-            if ($h > $mscore) { $mscore = $h; $measureid = $mid; }
+            if ($h > $mscore) {
+                $mscore = $h;
+                $measureid = $mid;
+            }
         }
         if ($measureid === null) {
             $measureid = $defaultid ?? array_key_first($subject['measures']);
@@ -144,7 +157,7 @@ class engine {
         }
 
         // 4. Filters: run each recogniser the subject allows. A completion rate is
-        //    never filtered to completed/in-progress rows (it would be 100% or 0%).
+        // never filtered to completed/in-progress rows (it would be 100% or 0%).
         $filters = [];
         foreach ($subject['filters'] as $fid) {
             if (in_array($measureid, ['completion', 'completed'], true) && in_array($fid, ['completed', 'inprogress'], true)) {
@@ -157,8 +170,8 @@ class engine {
         }
 
         // 5. Honesty check: if the request asks for something Beacon Studio cannot
-        //    express yet, say so plainly rather than returning a confident number
-        //    for a question it didn't actually answer.
+        // express yet, say so plainly rather than returning a confident number
+        // for a question it didn't actually answer.
         $un = self::unsupported_note($norm);
         if ($un !== null) {
             $notes[] = $un;
@@ -295,8 +308,11 @@ class engine {
                 // Server-computed integer cut-offs are inlined ({DAYS:30}), so the
                 // expression can repeat in SELECT and GROUP BY without duplicate
                 // bound-parameter names.
-                $dexpr = preg_replace_callback('/\{DAYS:(\d+)\}/',
-                    fn($m) => (string) ($now - ((int) $m[1]) * DAYSECS), $dim['sql']);
+                $dexpr = preg_replace_callback(
+                    '/\{DAYS:(\d+)\}/',
+                    fn($m) => (string) ($now - ((int) $m[1]) * DAYSECS),
+                    $dim['sql']
+                );
                 $orderby = 'm DESC';
             }
             $select[] = "$dexpr AS d";
@@ -394,7 +410,7 @@ class engine {
         return $result;
     }
 
-    // ---------------------------------------------------------------- parsing --
+    // Parsing.
 
     /**
      * Lower-case, de-punctuate (keeping digits) and collapse whitespace.
@@ -495,7 +511,8 @@ class engine {
             'per-learner grades or score cut-offs' =>
                 ['grade distribution', 'distribution of grades', 'score below', 'scored below', 'below 50', 'failed', 'failing'],
             'marking workload' =>
-                ['marking', 'awaiting grading', 'awaiting marking', 'unmarked', 'to be marked', 'needs grading', 'waiting to be graded'],
+                ['marking', 'awaiting grading', 'awaiting marking', 'unmarked', 'to be marked', 'needs grading',
+                 'waiting to be graded'],
             'assignments and submissions' => ['assignment', 'assignments', 'submission', 'submissions', 'submitted'],
             'groups and cohorts' => ['group', 'groups', 'cohort', 'cohorts'],
             'course categories' => ['category', 'categories'],
@@ -531,60 +548,93 @@ class engine {
     private static function recognise_filter(string $fid, string $norm, array $subject): ?\stdClass {
         $cols = $subject['cols'];
         $mk = function (string $label, string $sql, array $params = []): \stdClass {
-            $o = new \stdClass(); $o->label = $label; $o->sql = $sql; $o->params = $params; return $o;
+            $o = new \stdClass();
+            $o->label = $label;
+            $o->sql = $sql;
+            $o->params = $params;
+            return $o;
         };
         switch ($fid) {
             case 'completed':
-                if (self::has_any($norm, ['completed', 'finished', 'complete'])
-                        && !self::has_any($norm, ['not completed', 'incomplete', 'in progress'])) {
-                    return $mk(get_string('studio_f_completed', 'local_beacon'),
-                              $cols['completed'] . ' IS NOT NULL');
+                if (
+                    self::has_any($norm, ['completed', 'finished', 'complete'])
+                        && !self::has_any($norm, ['not completed', 'incomplete', 'in progress'])
+                ) {
+                    return $mk(
+                        get_string('studio_f_completed', 'local_beacon'),
+                        $cols['completed'] . ' IS NOT NULL'
+                    );
                 }
                 return null;
             case 'inprogress':
                 if (self::has_any($norm, ['in progress', 'incomplete', 'not completed', 'not finished', 'still going'])) {
-                    return $mk(get_string('studio_f_inprogress', 'local_beacon'),
-                              $cols['completed'] . ' IS NULL');
+                    return $mk(
+                        get_string('studio_f_inprogress', 'local_beacon'),
+                        $cols['completed'] . ' IS NULL'
+                    );
                 }
                 return null;
             case 'notstarted':
-                if (self::has_any($norm, ['not started', 'havent started', 'haven t started', 'never opened',
+                if (
+                    self::has_any($norm, ['not started', 'havent started', 'haven t started', 'never opened',
                                           'not begun', 'havent begun', 'yet to start', 'never started',
-                                          'not yet started', 'havent begun'])) {
-                    return $mk(get_string('studio_f_notstarted', 'local_beacon'),
-                              'NOT EXISTS (SELECT 1 FROM {user_lastaccess} la
-                                            WHERE la.userid = ' . $cols['user'] . ' AND la.courseid = ' . $cols['course'] . ')');
+                                          'not yet started', 'havent begun'])
+                ) {
+                    return $mk(
+                        get_string('studio_f_notstarted', 'local_beacon'),
+                        'NOT EXISTS (SELECT 1 FROM {user_lastaccess} la
+                                            WHERE la.userid = ' . $cols['user'] . ' AND la.courseid = ' . $cols['course'] . ')'
+                    );
                 }
                 return null;
             case 'notloggedin':
-                if (preg_match('/(?:not|havent|hasnt) (?:logged|signed) in(?: for)?(?: the last)? (\d+) days?/', $norm, $mt)
-                        || preg_match('/(?:inactive|dormant)(?: for)?(?: the last)? (\d+) days?/', $norm, $mt)) {
+                if (
+                    preg_match('/(?:not|havent|hasnt) (?:logged|signed) in(?: for)?(?: the last)? (\d+) days?/', $norm, $mt)
+                        || preg_match('/(?:inactive|dormant)(?: for)?(?: the last)? (\d+) days?/', $norm, $mt)
+                ) {
                     $days = (int) $mt[1];
                     $ph = self::ph('cut');
-                    return $mk(get_string('studio_f_notloggedin', 'local_beacon', $days),
-                              'NOT EXISTS (SELECT 1 FROM {user_lastaccess} la
+                    return $mk(
+                        get_string('studio_f_notloggedin', 'local_beacon', $days),
+                        'NOT EXISTS (SELECT 1 FROM {user_lastaccess} la
                                             WHERE la.userid = ' . $cols['user'] . ' AND la.courseid = ' . $cols['course'] . "
                                               AND la.timeaccess > :$ph)",
-                              [$ph => time() - $days * DAYSECS]);
+                        [$ph => time() - $days * DAYSECS]
+                    );
                 }
                 return null;
             case 'enrolledsince':
-                if (preg_match('/(?:enrolled|enrolments|enrollments|enrolment|enrollment|enrolled in) (?:in |within |over |during )?(?:the )?(?:last|past) (\d+) days?/', $norm, $mt)
-                        || preg_match('/new (?:enrolments|enrollments|enrolment|enrollment).* (\d+) days?/', $norm, $mt)) {
+                if (
+                    preg_match('/(?:enrolled|enrolments|enrollments|enrolment|enrollment|enrolled in) '
+                        . '(?:in |within |over |during )?(?:the )?(?:last|past) (\d+) days?/', $norm, $mt)
+                        || preg_match('/new (?:enrolments|enrollments|enrolment|enrollment).* (\d+) days?/', $norm, $mt)
+                ) {
                     $days = (int) $mt[1];
                     $ph = self::ph('since');
-                    return $mk(get_string('studio_f_enrolledsince', 'local_beacon', $days),
-                              $cols['enrolled'] . " > :$ph", [$ph => time() - $days * DAYSECS]);
+                    return $mk(
+                        get_string('studio_f_enrolledsince', 'local_beacon', $days),
+                        $cols['enrolled'] . " > :$ph",
+                        [$ph => time() - $days * DAYSECS]
+                    );
                 }
                 return null;
             case 'notloggedinsite':
-                // "Not logged in for N days" includes people who never logged in.
-                if (preg_match('/(?:not|havent|hasnt|haven t|hasn t) (?:logged|signed) (?:in|on)(?: for| in| within| over)?(?: the last| the past)? (\d+) days?/',
-                        $norm, $mt)) {
+                // A "not logged in for N days" question includes people who never logged in.
+                if (
+                    preg_match(
+                        '/(?:not|havent|hasnt|haven t|hasn t) (?:logged|signed) (?:in|on)'
+                            . '(?: for| in| within| over)?(?: the last| the past)? (\d+) days?/',
+                        $norm,
+                        $mt
+                    )
+                ) {
                     $days = (int) $mt[1];
                     $ph = self::ph('cut');
-                    return $mk(get_string('studio_f_notloggedin', 'local_beacon', $days),
-                              $cols['lastaccess'] . " < :$ph", [$ph => time() - $days * DAYSECS]);
+                    return $mk(
+                        get_string('studio_f_notloggedin', 'local_beacon', $days),
+                        $cols['lastaccess'] . " < :$ph",
+                        [$ph => time() - $days * DAYSECS]
+                    );
                 }
                 return null;
             case 'dormant':
@@ -597,14 +647,19 @@ class engine {
                     return null;
                 }
                 $ph = self::ph('cut');
-                return $mk(get_string('studio_f_dormant', 'local_beacon', $days),
-                          $cols['lastaccess'] . " > 0 AND " . $cols['lastaccess'] . " < :$ph",
-                          [$ph => time() - $days * DAYSECS]);
+                return $mk(
+                    get_string('studio_f_dormant', 'local_beacon', $days),
+                    $cols['lastaccess'] . " > 0 AND " . $cols['lastaccess'] . " < :$ph",
+                    [$ph => time() - $days * DAYSECS]
+                );
             case 'activelearner':
                 if (self::has_any($norm, ['active learners', 'active students', 'currently active', 'recently active'])) {
                     $ph = self::ph('act');
-                    return $mk(get_string('studio_f_active', 'local_beacon'),
-                              $cols['lastaccess'] . " > :$ph", [$ph => time() - 30 * DAYSECS]);
+                    return $mk(
+                        get_string('studio_f_active', 'local_beacon'),
+                        $cols['lastaccess'] . " > :$ph",
+                        [$ph => time() - 30 * DAYSECS]
+                    );
                 }
                 return null;
             case 'neverloggedin':
@@ -630,7 +685,9 @@ class engine {
         global $DB;
         $courses = $DB->get_records_select('course', 'id <> 1', null, '', 'id, shortname, fullname');
         $vocab = self::report_vocabulary();
-        $bestid = 0; $bestname = ''; $bestscore = 0;
+        $bestid = 0;
+        $bestname = '';
+        $bestscore = 0;
         foreach ($courses as $c) {
             $short = trim(\core_text::strtolower(preg_replace('/[^a-z0-9]+/i', ' ', $c->shortname)));
             $full  = \core_text::strtolower(preg_replace('/[^a-z0-9]+/i', ' ', $c->fullname));
@@ -667,7 +724,11 @@ class engine {
                     $score += (\core_text::strlen($w) >= 7) ? 2 : 1;
                 }
             }
-            if ($score > $bestscore) { $bestscore = $score; $bestid = (int) $c->id; $bestname = $c->shortname; }
+            if ($score > $bestscore) {
+                $bestscore = $score;
+                $bestid = (int) $c->id;
+                $bestname = $c->shortname;
+            }
         }
         if ($bestscore < 2) {
             return null;
@@ -710,7 +771,7 @@ class engine {
             'training', 'introduction', 'basics', 'essentials', 'certificate', 'level', 'module', 'modules',
             'units', 'program', 'programs', 'programme', 'trend', 'compare', 'ranked', 'highest', 'lowest'];
         foreach (catalog::subjects() as $subject) {
-            array_walk_recursive($subject, function($v, $k) use (&$words) {
+            array_walk_recursive($subject, function ($v, $k) use (&$words) {
                 if (is_string($v) && in_array($k, ['label', 'grain'], true) || (is_int($k) && is_string($v))) {
                     foreach (explode(' ', \core_text::strtolower(preg_replace('/[^a-z0-9]+/i', ' ', $v))) as $w) {
                         if ($w !== '') {
@@ -724,7 +785,7 @@ class engine {
         return $vocab;
     }
 
-    // ------------------------------------------------------------- query parts --
+    // Query parts.
 
     /**
      * Restrict rows to the people being counted.
@@ -825,8 +886,10 @@ class engine {
      * @return array{0:string,1:array}
      */
     private static function scope_where(array $subject, \context $context, int $viewerid): array {
-        if (has_capability('local/beacon:viewall', \context_system::instance())
-                || is_siteadmin($viewerid)) {
+        if (
+            has_capability('local/beacon:viewall', \context_system::instance())
+                || is_siteadmin($viewerid)
+        ) {
             return ['', []];
         }
         $roleids = roles::all_roleids();

@@ -35,7 +35,6 @@ use renderer_base;
  * chart — with no AI anywhere in the pipeline.
  */
 class studio implements renderable, templatable {
-
     /** @var \context Page context. */
     protected \context $context;
 

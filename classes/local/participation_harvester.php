@@ -299,8 +299,10 @@ class participation_harvester {
         $processed = 0;
         foreach (self::attempt_sources() as $modname => $src) {
             [$table, $usercol, $datecol, $joincol, $joinmode] = $src;
-            if (!self::valid_ident($table) || !self::valid_ident($usercol)
-                    || !self::valid_ident($datecol) || !self::valid_ident($joincol)) {
+            if (
+                !self::valid_ident($table) || !self::valid_ident($usercol)
+                    || !self::valid_ident($datecol) || !self::valid_ident($joincol)
+            ) {
                 continue;
             }
             if (!$dbman->table_exists($table)) {

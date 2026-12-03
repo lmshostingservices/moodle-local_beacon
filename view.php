@@ -57,8 +57,10 @@ if ($type === 'mine') {
 
 // Student feedback has its own page (charts, comments, one column per survey question).
 if ($type === 'report' && $id === 'student_feedback') {
-    redirect(new moodle_url('/local/beacon/feedback.php',
-        $context instanceof context_course ? ['contextid' => $context->id] : []));
+    redirect(new moodle_url(
+        '/local/beacon/feedback.php',
+        $context instanceof context_course ? ['contextid' => $context->id] : []
+    ));
 }
 
 $page = new \local_beacon\output\detail($context, $type, $id);
@@ -68,10 +70,10 @@ if (!$page->is_valid()) {
 
 // Site-wide items are for viewers entitled to site-wide figures (viewall). A
 // non-admin teacher may not reach them by editing the URL:
-//  - stat cards and KPI gauges are site-wide aggregates;
-//  - a report that can't be scoped to their own learners (a people directory,
-//    role or policy list) — but the per-learner drill-down enforces its own
-//    access and is allowed.
+// - stat cards and KPI gauges are site-wide aggregates;
+// - a report that can't be scoped to their own learners (a people directory,
+// role or policy list) — but the per-learner drill-down enforces its own
+// access and is allowed.
 if (!has_capability('local/beacon:viewall', context_system::instance())) {
     if ($type === 'stat' || $type === 'kpi') {
         throw new moodle_exception('nopermissions', 'error', '', get_string('pluginname', 'local_beacon'));

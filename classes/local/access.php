@@ -24,8 +24,6 @@
 
 namespace local_beacon\local;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Who may see the staff reports library (as opposed to the learner self-view).
  */

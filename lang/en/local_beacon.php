@@ -799,7 +799,7 @@ $string['chart_type_hbar'] = 'Ranked bar chart';
 $string['chart_type_doughnut'] = 'Doughnut chart · share';
 
 
-// ---- Report Studio ----
+// Report Studio.
 $string['studio'] = 'Report Studio';
 $string['studio_compose'] = 'Describe it';
 $string['studio_recipe'] = 'How Beacon read it';
@@ -847,17 +847,17 @@ $string['studio_noai'] = 'No AI · curated SQL · teacher-scoped · read-only';
 $string['studio_error'] = 'That request could not be built into a safe query. Try rephrasing, or pick an example.';
 $string['studio_exportcsv'] = 'Download CSV';
 
-// Spec explanation
+// Spec explanation.
 $string['studio_explain_total'] = 'Showing {$a->measure} overall.';
 $string['studio_explain_grouped'] = 'Showing {$a->measure} by {$a->dimension}.';
 $string['studio_explain_where'] = 'Filtered to: {$a}.';
 
-// Notes
+// Notes.
 $string['studio_note_defaulted'] = 'I wasn\'t certain what you meant, so I defaulted to enrolments. Try an example below.';
 $string['studio_note_nogroup'] = 'Beacon can\'t break this report down by "{$a}" yet, so it shows the overall figure.';
 $string['studio_note_topn'] = 'Showing the top {$a} rows.';
 
-// Filter labels
+// Filter labels.
 $string['studio_f_completed'] = 'completed only';
 $string['studio_f_inprogress'] = 'in progress only';
 $string['studio_f_notstarted'] = 'not started';
@@ -1004,6 +1004,36 @@ $string['band_recertstatus_overdue'] = 'Overdue';
 $string['band_recertstatus_duesoon'] = 'Due soon';
 $string['band_recertstatus_current'] = 'Current';
 $string['band_recertstatus_new'] = 'New';
+$string['r_credly_badges'] = 'Digital badges (Credly)';
+$string['r_credly_badges_desc'] = 'Every Credly digital badge issued (or queued) by the Credly Badges plugin: who earned which badge, for which assessment and grade, whether it was issued, and whether the learner has accepted it in Credly.';
+$string['col_credlybadge'] = 'Badge';
+$string['col_credlybadge_help'] = 'The Credly badge template the learner earned.';
+$string['col_credlyassessment'] = 'Assessment';
+$string['col_credlyassessment_help'] = 'The assessment that triggered the badge, as it was named when the learner passed.';
+$string['col_credlygrade'] = 'Grade';
+$string['col_credlygrade_help'] = 'The learner\'s grade on that assessment, as a percentage, when the badge was triggered.';
+$string['col_credlyissue'] = 'Issue status';
+$string['col_credlyissue_help'] = 'Issued: Credly has issued the badge. Pending: waiting to be sent to Credly (or retrying after a temporary error). Processing: being sent now. Failed: Credly refused it, see the Credly Badges log. Cancelled: not sent, for example because the learner no longer meets the pass mark.';
+$string['col_dateissued'] = 'Date issued';
+$string['col_dateissued_help'] = 'When Credly issued the badge. Blank until it is issued.';
+$string['col_credlystate'] = 'Credly status';
+$string['col_credlystate_help'] = 'The badge\'s state in Credly. Pending: issued, but the learner has not accepted it yet. Accepted: the learner accepted it. Rejected: the learner declined it. Revoked: the badge was revoked in Credly. Blank until the badge is issued and its state has been checked.';
+$string['col_credlyaccepted'] = 'Accepted';
+$string['col_credlyaccepted_help'] = 'When the learner accepted the badge in Credly.';
+$string['col_badgelink'] = 'Credly link';
+$string['col_badgelink_help'] = 'Opens the badge on Credly.';
+$string['credly_viewbadge'] = 'View badge';
+$string['filter_credlyissue'] = 'Issue status';
+$string['band_credlyissue_issued'] = 'Issued';
+$string['band_credlyissue_pending'] = 'Pending';
+$string['band_credlyissue_processing'] = 'Processing';
+$string['band_credlyissue_failed'] = 'Failed';
+$string['band_credlyissue_cancelled'] = 'Cancelled';
+$string['filter_credlystate'] = 'Credly status';
+$string['band_credlystate_pending'] = 'Pending';
+$string['band_credlystate_accepted'] = 'Accepted';
+$string['band_credlystate_rejected'] = 'Rejected';
+$string['band_credlystate_revoked'] = 'Revoked';
 $string['col_tasksc'] = 'Tasks C';
 $string['col_tasksc_help'] = 'Assessment tasks graded C (or meeting their Grade to pass), out of all tasks in the unit. Tasks are every graded activity and gradebook item, except attendance and items weighted 0.';
 $string['tasksof'] = '{$a->n} of {$a->total}';

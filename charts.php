@@ -72,7 +72,7 @@ if ($download !== '') {
     }
     $data = charts::data($defs[$download], $q, $period);
     $rows = $data ? charts::csv_rows($data) : [];
-    $filename = clean_filename('beacon-' . $download . '-' . userdate(time(), '%Y%m%d'));
+    $filename = clean_filename('beacon-' . $download . '-' . userdate(time(), '%Y%m%d', 99, false));
     csv_export_writer::download_array($filename, $rows);
     exit;
 }
@@ -134,18 +134,23 @@ foreach (charts::SECTIONS as $sec) {
             }
             if (!$card['empty']) {
                 $card['html'] = $OUTPUT->render_chart(charts::chart($def, $data), true);
-                $card['csvurl'] = (new moodle_url('/local/beacon/charts.php',
-                    $baseparams + ['download' => $id, 'sesskey' => sesskey()]))->out(false);
+                $card['csvurl'] = (new moodle_url(
+                    '/local/beacon/charts.php',
+                    $baseparams + ['download' => $id, 'sesskey' => sesskey()]
+                ))->out(false);
             }
         }
         if (!empty($def['report']) && isset($reportsok[$def['report']])) {
-            $card['reporturl'] = (new moodle_url('/local/beacon/view.php',
-                ['contextid' => $context->id, 'type' => 'report', 'id' => $def['report']] + $q->url_params()))->out(false);
+            $card['reporturl'] = (new moodle_url(
+                '/local/beacon/view.php',
+                ['contextid' => $context->id, 'type' => 'report', 'id' => $def['report']] + $q->url_params()
+            ))->out(false);
         }
         $cards[] = $card;
     }
     if ($cards) {
-        $sections[] = ['key' => $sec, 'family' => $sec === 'growth' ? 'people' : $sec, 'label' => get_string('chartsec_' . $sec, 'local_beacon'),
+        $sections[] = ['key' => $sec, 'family' => $sec === 'growth' ? 'people' : $sec,
+                       'label' => get_string('chartsec_' . $sec, 'local_beacon'),
                        'count' => count($cards), 'charts' => $cards];
     }
 }

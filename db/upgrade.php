@@ -377,5 +377,56 @@ function xmldb_local_beacon_upgrade(int $oldversion): bool {
         upgrade_plugin_savepoint(true, 2026113002, 'local', 'beacon');
     }
 
+    if ($oldversion < 2026120300) {
+        // Version 2.19.0: switch on the new Digital badges (Credly) report on existing
+        // sites. It only shows on sites that have Credly Badges (local_credly) installed.
+        $cur = get_config('local_beacon', 'enabledreports');
+        if ($cur !== false && $cur !== '' && strpos(',' . $cur . ',', ',credly_badges,') === false) {
+            set_config('enabledreports', $cur . ',credly_badges', 'local_beacon');
+        }
+        \cache::make('local_beacon', 'reports')->purge();
+
+        // Before 2.19.0, day keys written on the 1st-9th of a month lost the day's
+        // leading zero (userdate() strips it by default), e.g. 3 Dec 2026 became
+        // 2026123 instead of 20261203. Convert those 7-digit keys to YYYYMMDD. The
+        // month is always two digits, so the last digit is the day.
+        $fix = function (int $k): int {
+            return intdiv($k, 10) * 100 + ($k % 10);
+        };
+        $rs = $DB->get_recordset_select(
+            'local_beacon_snapshot',
+            'daykey > 0 AND daykey < 10000000',
+            null,
+            '',
+            'id, metric, contextid, daykey'
+        );
+        foreach ($rs as $r) {
+            $new = $fix((int) $r->daykey);
+            if (
+                $DB->record_exists(
+                    'local_beacon_snapshot',
+                    ['metric' => $r->metric, 'contextid' => $r->contextid, 'daykey' => $new]
+                )
+            ) {
+                $DB->delete_records('local_beacon_snapshot', ['id' => $r->id]);
+            } else {
+                $DB->set_field('local_beacon_snapshot', 'daykey', $new, ['id' => $r->id]);
+            }
+        }
+        $rs->close();
+        $rs = $DB->get_recordset_select(
+            'local_beacon_marking',
+            'lastnotified > 0 AND lastnotified < 10000000',
+            null,
+            '',
+            'id, lastnotified'
+        );
+        foreach ($rs as $r) {
+            $DB->set_field('local_beacon_marking', 'lastnotified', $fix((int) $r->lastnotified), ['id' => $r->id]);
+        }
+        $rs->close();
+        upgrade_plugin_savepoint(true, 2026120300, 'local', 'beacon');
+    }
+
     return true;
 }

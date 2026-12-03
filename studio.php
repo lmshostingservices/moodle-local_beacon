@@ -54,8 +54,10 @@ $PAGE->set_heading(
         ? format_string($COURSE->fullname) : format_string($SITE->fullname)
 );
 $PAGE->add_body_class('local-beacon');
-$PAGE->navbar->add(get_string('pluginname', 'local_beacon'),
-    new moodle_url('/local/beacon/index.php', ['contextid' => $contextid]));
+$PAGE->navbar->add(
+    get_string('pluginname', 'local_beacon'),
+    new moodle_url('/local/beacon/index.php', ['contextid' => $contextid])
+);
 $PAGE->navbar->add(get_string('studio', 'local_beacon'));
 
 $page = new \local_beacon\output\studio($context, $q);

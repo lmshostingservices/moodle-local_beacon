@@ -52,8 +52,14 @@ class hook_callbacks {
         if ($primary->get($link['key']) !== false) {
             return;
         }
-        $node = $primary->add($link['label'], $link['url'], \navigation_node::TYPE_CUSTOM, null,
-            $link['key'], new \pix_icon('icon', '', 'local_beacon'));
+        $node = $primary->add(
+            $link['label'],
+            $link['url'],
+            \navigation_node::TYPE_CUSTOM,
+            null,
+            $link['key'],
+            new \pix_icon('icon', '', 'local_beacon')
+        );
 
         // Staff: the Beacon entry becomes a dropdown of its pages (Overview,
         // Stat cards, KPI gauges, Reports — whichever this viewer may open).

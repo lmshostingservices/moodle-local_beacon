@@ -149,13 +149,17 @@ final class unit_results_test extends \advanced_testcase {
         $this->resetAfterTest();
         $this->seed();
         $ctx = \context_system::instance();
-        $comp = catalogue::report('unit_results')->run(filterset::from_params($ctx,
-            ['f_unitresult' => ['competent']]), 100);
+        $comp = catalogue::report('unit_results')->run(filterset::from_params(
+            $ctx,
+            ['f_unitresult' => ['competent']]
+        ), 100);
         $this->assertSame(['Allc'], array_keys($this->bylearner($comp)));
         $this->assertSame(1, $comp['total']);
 
-        $risk = catalogue::report('unit_results')->run(filterset::from_params($ctx,
-            ['f_coursetotal' => ['reached'], 'f_unitresult' => ['nyc', 'incomplete']]), 100);
+        $risk = catalogue::report('unit_results')->run(filterset::from_params(
+            $ctx,
+            ['f_coursetotal' => ['reached'], 'f_unitresult' => ['nyc', 'incomplete']]
+        ), 100);
         $this->assertSame(['Jorge'], array_keys($this->bylearner($risk)));
     }
 

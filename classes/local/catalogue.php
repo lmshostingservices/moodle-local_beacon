@@ -281,7 +281,8 @@ class catalogue {
         if ($assignids) {
             [$ain, $ap] = $DB->get_in_or_equal(array_keys($assignids), SQL_PARAMS_NAMED, 'uoa');
             [$uin2, $up2] = $DB->get_in_or_equal(array_keys($users), SQL_PARAMS_NAMED, 'uov');
-            $rs = $DB->get_recordset_sql("SELECT uf.id, uf.assignment, uf.userid
+            $rs = $DB->get_recordset_sql(
+                "SELECT uf.id, uf.assignment, uf.userid
                                             FROM {assign_user_flags} uf
                                             JOIN {assign} a ON a.id = uf.assignment AND a.markingworkflow = 1
                                            WHERE uf.assignment $ain AND uf.userid $uin2
@@ -290,7 +291,8 @@ class catalogue {
                                              AND EXISTS (SELECT 1 FROM {assign_grades} ag
                                                           WHERE ag.assignment = uf.assignment
                                                             AND ag.userid = uf.userid AND ag.grade >= 0)",
-                $ap + $up2);
+                $ap + $up2
+            );
             foreach ($rs as $h) {
                 $held[(int) $h->assignment . '-' . (int) $h->userid] = true;
             }
@@ -387,7 +389,7 @@ class catalogue {
         $courseroles = roles::course_roleids();
         $grouproles = roles::group_roleids();
         $teachersub = function (string $coursecol, string $studentcol, string $pfx)
-                use ($DB, $courseroles, $grouproles) {
+ use ($DB, $courseroles, $grouproles) {
             $clauses = [];
             $params = [];
             if ($courseroles) {
@@ -505,8 +507,10 @@ class catalogue {
             } else {
                 $alink = $cmid ? (new \moodle_url('/mod/assign/view.php', ['id' => $cmid]))->out(false) : null;
                 $glink = ($cmid && $userid)
-                    ? (new \moodle_url('/mod/assign/view.php',
-                        ['id' => $cmid, 'action' => 'grader', 'userid' => $userid]))->out(false) : null;
+                    ? (new \moodle_url(
+                        '/mod/assign/view.php',
+                        ['id' => $cmid, 'action' => 'grader', 'userid' => $userid]
+                    ))->out(false) : null;
             }
             $wait = $r->submitted ? floor(($now - $r->submitted) / DAYSECS) . ' ' .
                     get_string('days', 'local_beacon') : '—';
@@ -745,8 +749,13 @@ class catalogue {
             $maxts = max($maxts, (int) $r->ts);
         }
         [$cin, $cp] = $DB->get_in_or_equal(array_keys($courses), SQL_PARAMS_NAMED, 'ctc');
-        $items = $DB->get_records_select_menu('grade_items', "itemtype = 'course' AND courseid $cin", $cp,
-            '', 'id, courseid');
+        $items = $DB->get_records_select_menu(
+            'grade_items',
+            "itemtype = 'course' AND courseid $cin",
+            $cp,
+            '',
+            'id, courseid'
+        );
         if (!$items) {
             return [];
         }
@@ -756,13 +765,19 @@ class catalogue {
         $lo = $mints - self::CT_BEFORE;
         $fields = 'id, itemid, userid, loggeduser, finalgrade, rawgrademin, rawgrademax, timemodified';
         // Rows inside the overall window, plus each learner's last row before it.
-        $win = $DB->get_records_select('grade_grades_history',
+        $win = $DB->get_records_select(
+            'grade_grades_history',
             "itemid $iin AND userid $uin AND timemodified >= :lo AND timemodified <= :hi",
-            $ip + $upar + ['lo' => $lo, 'hi' => $maxts + self::CT_AFTER], 'id', $fields);
-        $pre = $DB->get_records_sql("SELECT $fields FROM {grade_grades_history} WHERE id IN (
+            $ip + $upar + ['lo' => $lo, 'hi' => $maxts + self::CT_AFTER],
+            'id',
+            $fields
+        );
+        $pre = $DB->get_records_sql(
+            "SELECT $fields FROM {grade_grades_history} WHERE id IN (
                 SELECT MAX(id) FROM {grade_grades_history}
                  WHERE itemid $iin AND userid $uin AND timemodified < :lo GROUP BY itemid, userid)",
-            $ip + $upar + ['lo' => $lo]);
+            $ip + $upar + ['lo' => $lo]
+        );
         $seq = [];
         foreach ($pre + $win as $h) {
             $seq[(int) $h->itemid . '-' . (int) $h->userid][(int) $h->id] = $h;
@@ -786,9 +801,11 @@ class catalogue {
             $first = null;
             $last = null;
             foreach ($list as $i => $h) {
-                if ((int) $h->loggeduser === (int) $r->markerid
+                if (
+                    (int) $h->loggeduser === (int) $r->markerid
                         && (int) $h->timemodified >= (int) $r->ts - self::CT_BEFORE
-                        && (int) $h->timemodified <= (int) $r->ts + self::CT_AFTER) {
+                        && (int) $h->timemodified <= (int) $r->ts + self::CT_AFTER
+                ) {
                     $first = $first ?? $i;
                     $last = $i;
                 }
@@ -1294,7 +1311,8 @@ class catalogue {
                           JOIN {course} c ON c.id = enr.courseid
                      LEFT JOIN {course_completions} cc ON cc.userid = enr.userid AND cc.course = enr.courseid
                          WHERE 1 = 1 $fw";
-                $sql = "SELECT " . $DB->sql_concat('enr.userid', "'-'", 'enr.courseid') . " AS bcrowid, enr.userid, enr.courseid, u.firstname, u.lastname, u.email, c.fullname AS course,
+                $sql = "SELECT " . $DB->sql_concat('enr.userid', "'-'", 'enr.courseid') . " AS bcrowid,
+                               enr.userid, enr.courseid, u.firstname, u.lastname, u.email, c.fullname AS course,
                                cc.timecompleted $body ORDER BY cc.timecompleted DESC, c.fullname";
                 $recs = $DB->get_records_sql($sql, $params, 0, $limit);
                 $rows = [];
@@ -1331,7 +1349,8 @@ class catalogue {
                                  WHERE completion > 0 AND deletioninprogress = 0
                               GROUP BY course) t ON t.course = enr.courseid
                          WHERE 1 = 1 $fw";
-                $sql = "SELECT " . $DB->sql_concat('enr.userid', "'-'", 'enr.courseid') . " AS bcrowid, enr.userid, enr.courseid, u.firstname, u.lastname, u.email, c.fullname AS course,
+                $sql = "SELECT " . $DB->sql_concat('enr.userid', "'-'", 'enr.courseid') . " AS bcrowid,
+                               enr.userid, enr.courseid, u.firstname, u.lastname, u.email, c.fullname AS course,
                                COALESCE(d.cnt, 0) AS done, COALESCE(t.cnt, 0) AS total $body ORDER BY c.fullname";
                 $recs = $DB->get_records_sql($sql, $params, 0, $limit);
                 $rows = [];
@@ -1638,8 +1657,11 @@ class catalogue {
                 foreach ($recs as $r) {
                     $cid = (int) $r->courseid;
                     if (!isset($minmaxfromgrade[$cid])) {
-                        $minmaxfromgrade[$cid] = (int) grade_get_setting($cid, 'minmaxtouse',
-                            get_config('core', 'grade_minmaxtouse')) === 2; // GRADE_MIN_MAX_FROM_GRADE_GRADE.
+                        $minmaxfromgrade[$cid] = (int) grade_get_setting(
+                            $cid,
+                            'minmaxtouse',
+                            get_config('core', 'grade_minmaxtouse')
+                        ) === 2; // GRADE_MIN_MAX_FROM_GRADE_GRADE.
                     }
                 }
                 // Scale grades (e.g. C / NYC) show the word; numeric grades show a
@@ -1687,8 +1709,10 @@ class catalogue {
 
                 $rows = [];
                 foreach ($recs as $r) {
-                    $profile = (new \moodle_url('/user/view.php',
-                        ['id' => (int) $r->userid, 'course' => (int) $r->courseid]))->out(false);
+                    $profile = (new \moodle_url(
+                        '/user/view.php',
+                        ['id' => (int) $r->userid, 'course' => (int) $r->courseid]
+                    ))->out(false);
                     $courseurl = (new \moodle_url('/course/view.php', ['id' => (int) $r->courseid]))->out(false);
                     if ($r->itemtype === 'course') {
                         // A Course total row is a snapshot of the total at that moment,
@@ -1765,15 +1789,22 @@ class catalogue {
                         $ct = round(100 * ((float) $r->ctgrade - (float) $r->ctmin)
                             / ((float) $r->ctmax - (float) $r->ctmin)) . '%';
                     }
-                    $profile = (new \moodle_url('/user/view.php',
-                        ['id' => (int) $r->userid, 'course' => (int) $r->courseid]))->out(false);
-                    $userreport = (new \moodle_url('/grade/report/user/index.php',
-                        ['id' => (int) $r->courseid, 'userid' => (int) $r->userid]))->out(false);
+                    $profile = (new \moodle_url(
+                        '/user/view.php',
+                        ['id' => (int) $r->userid, 'course' => (int) $r->courseid]
+                    ))->out(false);
+                    $userreport = (new \moodle_url(
+                        '/grade/report/user/index.php',
+                        ['id' => (int) $r->courseid, 'userid' => (int) $r->userid]
+                    ))->out(false);
                     $rows[] = [cell::text(self::fullname_of($r), $profile), cell::text($r->email),
                                cell::text($r->course),
                                cell::status($labels[$key][0], $labels[$key][1]),
-                               cell::number($c, get_string('tasksof', 'local_beacon',
-                                   (object) ['n' => $c, 'total' => $tasks])),
+                               cell::number($c, get_string(
+                                   'tasksof',
+                                   'local_beacon',
+                                   (object) ['n' => $c, 'total' => $tasks]
+                               )),
                                cell::number($nyc), cell::number($tasks - $c - $nyc),
                                cell::text($outstanding[$r->bcrowid] ?? '—', $userreport),
                                cell::text($ct), cell::when((int) $r->lastgraded ?: null)];
@@ -1836,10 +1867,14 @@ class catalogue {
                         $ct = round(100 * ((float) $r->ctgrade - (float) $r->ctmin)
                             / ((float) $r->ctmax - (float) $r->ctmin)) . '%';
                     }
-                    $profile = (new \moodle_url('/user/view.php',
-                        ['id' => (int) $r->userid, 'course' => (int) $r->courseid]))->out(false);
-                    $userreport = (new \moodle_url('/grade/report/user/index.php',
-                        ['id' => (int) $r->courseid, 'userid' => (int) $r->userid]))->out(false);
+                    $profile = (new \moodle_url(
+                        '/user/view.php',
+                        ['id' => (int) $r->userid, 'course' => (int) $r->courseid]
+                    ))->out(false);
+                    $userreport = (new \moodle_url(
+                        '/grade/report/user/index.php',
+                        ['id' => (int) $r->courseid, 'userid' => (int) $r->userid]
+                    ))->out(false);
                     $rows[] = [cell::text(self::fullname_of($r), $profile), cell::text($r->email),
                                cell::text((string) $r->idnumber), cell::text($r->course),
                                cell::when((int) $r->shown100),
@@ -1882,8 +1917,11 @@ class catalogue {
                                SUM(CASE WHEN mk.kind = 'manual' THEN 1 ELSE 0 END) AS nmanual,
                                COUNT(*) AS ntotal, COUNT(DISTINCT mk.userid) AS nlearners,
                                COUNT(DISTINCT CASE WHEN mk.reached100 = 1
-                                     THEN " . $DB->sql_concat($DB->sql_cast_to_char('mk.userid'), "'-'",
-                                         $DB->sql_cast_to_char('mk.courseid')) . " END) AS nct100,
+                                     THEN " . $DB->sql_concat(
+                    $DB->sql_cast_to_char('mk.userid'),
+                    "'-'",
+                    $DB->sql_cast_to_char('mk.courseid')
+                ) . " END) AS nct100,
                                MAX(mk.ts) AS lastmarked
                         $body
                       GROUP BY mk.markerid, m.firstname, m.lastname, m.firstnamephonetic,
@@ -1906,10 +1944,10 @@ class catalogue {
                     $carry['f_preset'] = $dr['preset'];
                 } else {
                     if ($from !== null) {
-                        $carry['f_from'] = userdate($from, '%Y-%m-%d');
+                        $carry['f_from'] = userdate($from, '%Y-%m-%d', 99, false);
                     }
                     if ($to !== null) {
-                        $carry['f_to'] = userdate($to, '%Y-%m-%d');
+                        $carry['f_to'] = userdate($to, '%Y-%m-%d', 99, false);
                     }
                 }
                 $rows = [];
@@ -2008,18 +2046,24 @@ class catalogue {
                     $marker = (object) ['firstname' => $r->mfirstname, 'lastname' => $r->mlastname,
                         'firstnamephonetic' => $r->mfirstnamephonetic, 'lastnamephonetic' => $r->mlastnamephonetic,
                         'middlename' => $r->mmiddlename, 'alternatename' => $r->malternatename];
-                    $profile = (new \moodle_url('/user/view.php',
-                        ['id' => (int) $r->userid, 'course' => (int) $r->courseid]))->out(false);
+                    $profile = (new \moodle_url(
+                        '/user/view.php',
+                        ['id' => (int) $r->userid, 'course' => (int) $r->courseid]
+                    ))->out(false);
                     $courseurl = (new \moodle_url('/course/view.php', ['id' => (int) $r->courseid]))->out(false);
                     // The assessment links to where the marking can be checked.
                     if ($r->kind === 'assign' && (int) $r->cmid > 0) {
-                        $itemurl = (new \moodle_url('/mod/assign/view.php',
-                            ['id' => (int) $r->cmid, 'action' => 'grader', 'userid' => (int) $r->userid]))->out(false);
+                        $itemurl = (new \moodle_url(
+                            '/mod/assign/view.php',
+                            ['id' => (int) $r->cmid, 'action' => 'grader', 'userid' => (int) $r->userid]
+                        ))->out(false);
                     } else if ($r->kind === 'quiz') {
                         $itemurl = (new \moodle_url('/mod/quiz/review.php', ['attempt' => (int) $r->refid]))->out(false);
                     } else {
-                        $itemurl = (new \moodle_url('/grade/report/singleview/index.php',
-                            ['id' => (int) $r->courseid, 'item' => 'user', 'itemid' => (int) $r->userid]))->out(false);
+                        $itemurl = (new \moodle_url(
+                            '/grade/report/singleview/index.php',
+                            ['id' => (int) $r->courseid, 'item' => 'user', 'itemid' => (int) $r->userid]
+                        ))->out(false);
                     }
                     $name = ($r->name !== null && $r->name !== '') ? format_string($r->name)
                         : get_string('col_gradeitem', 'local_beacon');
@@ -2205,8 +2249,13 @@ class catalogue {
                 // Grader names and scale items, fetched once for the page of rows.
                 $graderids = array_unique(array_filter(array_map(fn($r) => (int) $r->grader, $recs), fn($v) => $v > 0));
                 $graders = $graderids
-                    ? $DB->get_records_list('user', 'id', $graderids, '',
-                        'id, firstname, lastname, firstnamephonetic, lastnamephonetic, middlename, alternatename')
+                    ? $DB->get_records_list(
+                        'user',
+                        'id',
+                        $graderids,
+                        '',
+                        'id, firstname, lastname, firstnamephonetic, lastnamephonetic, middlename, alternatename'
+                    )
                     : [];
                 $scaleids = array_unique(array_filter(array_map(fn($r) => -(int) $r->maxgrade, $recs), fn($v) => $v > 0));
                 $scales = $scaleids ? $DB->get_records_list('scale', 'id', $scaleids, '', 'id, scale') : [];
@@ -2219,8 +2268,11 @@ class catalogue {
                 $submitted = [];
                 $ugannotated = [];
                 if ($recs) {
-                    [$gin, $gp] = $DB->get_in_or_equal(array_map(fn($r) => (int) $r->gradeid, $recs),
-                        SQL_PARAMS_NAMED, 'lagr');
+                    [$gin, $gp] = $DB->get_in_or_equal(
+                        array_map(fn($r) => (int) $r->gradeid, $recs),
+                        SQL_PARAMS_NAMED,
+                        'lagr'
+                    );
                     $files = $DB->get_records_sql("SELECT id, contextid, itemid, filepath, filename
                                                      FROM {files}
                                                     WHERE component = 'assignfeedback_editpdf' AND filearea = 'download'
@@ -2270,19 +2322,40 @@ class catalogue {
 
                     if (isset($ugannotated[(int) $r->id])) {
                         $f = $ugannotated[(int) $r->id];
-                        $pdfurl = \moodle_url::make_pluginfile_url($f->contextid, 'local_unifiedgrader', 'annotatedpdf',
-                            $f->itemid, $f->filepath, $f->filename, false)->out(false);
+                        $pdfurl = \moodle_url::make_pluginfile_url(
+                            $f->contextid,
+                            'local_unifiedgrader',
+                            'annotatedpdf',
+                            $f->itemid,
+                            $f->filepath,
+                            $f->filename,
+                            false
+                        )->out(false);
                         $pdfcell = cell::text(get_string('lowannot_link_annotated', 'local_beacon'), $pdfurl);
                     } else if (isset($annotated[(int) $r->gradeid])) {
                         $f = $annotated[(int) $r->gradeid];
-                        $pdfurl = \moodle_url::make_pluginfile_url($f->contextid, 'assignfeedback_editpdf', 'download',
-                            $f->itemid, $f->filepath, $f->filename, true)->out(false);
+                        $pdfurl = \moodle_url::make_pluginfile_url(
+                            $f->contextid,
+                            'assignfeedback_editpdf',
+                            'download',
+                            $f->itemid,
+                            $f->filepath,
+                            $f->filename,
+                            true
+                        )->out(false);
                         $pdfcell = cell::text(get_string('lowannot_link_annotated', 'local_beacon'), $pdfurl);
                     } else if (!empty($submitted[(int) $r->id])) {
                         $list = $submitted[(int) $r->id];
                         $f = $list[0];
-                        $pdfurl = \moodle_url::make_pluginfile_url($f->contextid, 'assignsubmission_file', 'submission_files',
-                            $f->itemid, $f->filepath, $f->filename, false)->out(false);
+                        $pdfurl = \moodle_url::make_pluginfile_url(
+                            $f->contextid,
+                            'assignsubmission_file',
+                            'submission_files',
+                            $f->itemid,
+                            $f->filepath,
+                            $f->filename,
+                            false
+                        )->out(false);
                         $label = count($list) > 1
                             ? get_string('lowannot_link_submitted_n', 'local_beacon', count($list))
                             : get_string('lowannot_link_submitted', 'local_beacon');
@@ -2294,8 +2367,10 @@ class catalogue {
                     $profile = (new \moodle_url('/user/view.php', ['id' => $userid, 'course' => $courseid]))->out(false);
                     $courseurl = (new \moodle_url('/course/view.php', ['id' => $courseid]))->out(false);
                     $alink = (new \moodle_url('/mod/assign/view.php', ['id' => $cmid]))->out(false);
-                    $glink = (new \moodle_url('/mod/assign/view.php',
-                        ['id' => $cmid, 'action' => 'grader', 'userid' => $userid]))->out(false);
+                    $glink = (new \moodle_url(
+                        '/mod/assign/view.php',
+                        ['id' => $cmid, 'action' => 'grader', 'userid' => $userid]
+                    ))->out(false);
 
                     $max = (float) $r->maxgrade;
                     $grade = (float) $r->grade;
@@ -2472,8 +2547,10 @@ class catalogue {
                         $due = (int) $r->warnfor;
                     }
 
-                    $profile = (new \moodle_url('/user/view.php',
-                        ['id' => (int) $r->userid, 'course' => (int) $r->courseid]))->out(false);
+                    $profile = (new \moodle_url(
+                        '/user/view.php',
+                        ['id' => (int) $r->userid, 'course' => (int) $r->courseid]
+                    ))->out(false);
                     $rows[] = [cell::text(self::fullname_of($r), $profile), cell::text($r->email),
                                cell::text($r->course),
                                cell::status(get_string($labels[$key]['s'], 'local_beacon'), $labels[$key]['g']),
@@ -2481,6 +2558,83 @@ class catalogue {
                                cell::when($r->resetat !== null ? (int) $r->resetat : null)];
                 }
                 return [$rows, (int) $DB->count_records_sql("SELECT COUNT(*) $body", $params)];
+            },
+        ];
+
+        $defs[] = [
+            'id' => 'credly_badges', 'family' => 'compliance', 'icon' => 'star', 'grain' => 'badge',
+            'requirestable' => 'local_credly_issues',
+            'filters' => ['category', 'course', 'group', 'trainer', 'cohort', 'credlyissue', 'credlystate', 'daterange'],
+            'datelabel' => 'col_dateissued',
+            'columns' => [['learner', 'col_learner', 'text'], ['email', 'col_email', 'text'],
+                          ['course', 'col_course', 'text'], ['badge', 'col_credlybadge', 'text'],
+                          ['assessment', 'col_credlyassessment', 'text'], ['grade', 'col_credlygrade', 'number'],
+                          ['status', 'col_credlyissue', 'status'], ['issued', 'col_dateissued', 'date'],
+                          ['state', 'col_credlystate', 'status'], ['accepted', 'col_credlyaccepted', 'date'],
+                          ['link', 'col_badgelink', 'text']],
+            'run' => function ($DB, $q, $limit) {
+                // One row per Credly badge issue recorded by Credly Badges (local_credly):
+                // one per learner per badge template. The Credly acceptance state and
+                // date were added in local_credly 1.0.5; on older versions those
+                // columns show blank and the Credly status filter matches nothing.
+                $dbman = $DB->get_manager();
+                $table = new \xmldb_table('local_credly_issues');
+                $hasstate = $dbman->field_exists($table, new \xmldb_field('credlystate'))
+                    && $dbman->field_exists($table, new \xmldb_field('timeaccepted'));
+                $statecol = $hasstate ? "COALESCE(ci.credlystate, '')" : "''";
+                $acceptcol = $hasstate ? 'ci.timeaccepted' : 'NULL';
+                [$fw, $fp] = $q->where(['cohort' => 'ci.userid', 'group' => 'ci.userid', 'studentemail' => 'u.email',
+                    'course' => 'ci.courseid', 'category' => 'ci.courseid',
+                    'trainer' => ['user' => 'ci.userid', 'course' => 'ci.courseid'],
+                    'credlyissue' => 'ci.status', 'credlystate' => $statecol,
+                    'daterange' => ['col' => 'ci.timeissued', 'label' => 'col_dateissued']]);
+                $body = "FROM {local_credly_issues} ci
+                          JOIN {user} u ON u.id = ci.userid AND u.deleted = 0
+                          JOIN {course} c ON c.id = ci.courseid
+                         WHERE 1 = 1 $fw";
+                $sql = "SELECT ci.id, ci.userid, ci.courseid, u.firstname, u.lastname, u.firstnamephonetic,
+                               u.lastnamephonetic, u.middlename, u.alternatename, u.email, c.fullname AS course,
+                               ci.templatename, ci.itemname, ci.gradepercent, ci.status, ci.timeissued,
+                               ci.badgeurl, $statecol AS cstate, $acceptcol AS taccepted
+                        $body
+                      ORDER BY COALESCE(ci.timeissued, ci.timecreated) DESC, u.lastname, u.firstname, ci.id";
+                $recs = $DB->get_records_sql($sql, $fp, 0, $limit);
+
+                $issue = ['issued' => 'g', 'pending' => 'w', 'processing' => 'w', 'failed' => 'b', 'cancelled' => 'n'];
+                $state = ['accepted' => 'g', 'pending' => 'w', 'rejected' => 'b', 'revoked' => 'b'];
+                $rows = [];
+                foreach ($recs as $r) {
+                    $pp = ['id' => (int) $r->userid, 'course' => (int) $r->courseid];
+                    $profile = (new \moodle_url('/user/view.php', $pp))->out(false);
+                    $st = (string) $r->status;
+                    $statuscell = isset($issue[$st])
+                        ? cell::status(get_string('band_credlyissue_' . $st, 'local_beacon'), $issue[$st])
+                        : cell::text($st);
+                    $cs = (string) $r->cstate;
+                    $statecell = isset($state[$cs])
+                        ? cell::status(get_string('band_credlystate_' . $cs, 'local_beacon'), $state[$cs])
+                        : cell::text('—');
+                    if ($r->gradepercent === null || $r->gradepercent === '') {
+                        $grade = cell::text('—');
+                    } else {
+                        $pct = (float) $r->gradepercent;
+                        $grade = cell::number($pct, format_float($pct, 1, true, true) . '%');
+                    }
+                    $url = clean_param((string) $r->badgeurl, PARAM_URL);
+                    $link = ($url !== '' && preg_match('~^https?://~i', $url))
+                        ? cell::text(get_string('credly_viewbadge', 'local_beacon'), $url)
+                        : cell::text('—');
+                    $rows[] = [cell::text(self::fullname_of($r), $profile), cell::text($r->email),
+                               cell::text(format_string($r->course)),
+                               cell::text(format_string((string) ($r->templatename ?: '—'))),
+                               cell::text(format_string((string) ($r->itemname ?: '—'))),
+                               $grade, $statuscell,
+                               cell::when($r->timeissued !== null ? (int) $r->timeissued : null),
+                               $statecell,
+                               cell::when($r->taccepted !== null ? (int) $r->taccepted : null),
+                               $link];
+                }
+                return [$rows, (int) $DB->count_records_sql("SELECT COUNT(*) $body", $fp)];
             },
         ];
 
@@ -2664,17 +2818,17 @@ class catalogue {
                           ['dayssince', 'col_dayssince', 'number'],
                           ['lastattended', 'col_lastattended', 'date']],
             'run' => function ($DB, $q, $limit) {
-                // "Who is disengaging right now": learners with 6+ sessions marked
+                // Who is disengaging right now: learners with 6+ sessions marked
                 // Absent SINCE they last attended (6 = two weeks at 3 sessions/week),
                 // in an ongoing class they are still actively enrolled in.
                 //
                 // Attendance definitions (mod_attendance), matched by the standard
                 // status acronym or a description word so custom status sets still
                 // work. All LIKE patterns are fixed literals (not user input):
-                //   Attended = Present OR Late (P / L)
-                //   Absent   = A
-                //   Excused / Authorised is counted as NEITHER — it is removed from
-                //   the sessions the percentage is calculated over.
+                // Attended = Present OR Late (P / L)
+                // Absent   = A
+                // Excused / Authorised is counted as NEITHER — it is removed from
+                // the sessions the percentage is calculated over.
                 [$fw, $fp] = $q->where(['cohort' => 'l.studentid', 'group' => 'l.studentid', 'studentemail' => 'u.email',
                     'course' => 'a.course', 'category' => 'a.course',
                     'trainer' => ['user' => 'l.studentid', 'course' => 'a.course'],
@@ -2726,8 +2880,10 @@ class catalogue {
                 $recs = $DB->get_records_sql($sql, $params, 0, $limit);
                 $rows = [];
                 foreach ($recs as $r) {
-                    $profile = (new \moodle_url('/user/view.php',
-                        ['id' => (int) $r->userid, 'course' => (int) $r->courseid]))->out(false);
+                    $profile = (new \moodle_url(
+                        '/user/view.php',
+                        ['id' => (int) $r->userid, 'course' => (int) $r->courseid]
+                    ))->out(false);
                     $courseurl = (new \moodle_url('/course/view.php', ['id' => (int) $r->courseid]))->out(false);
                     $attendedn = (int) $r->attended;
                     $absentn = (int) $r->absent;
@@ -2877,7 +3033,8 @@ class catalogue {
                                  WHERE completion > 0 AND deletioninprogress = 0
                               GROUP BY course) t ON t.course = enr.courseid
                          WHERE 1 = 1 $fw";
-                $sql = "SELECT " . $DB->sql_concat('enr.userid', "'-'", 'enr.courseid') . " AS bcrowid, enr.userid, enr.courseid, u.firstname, u.lastname, u.email, c.fullname AS course,
+                $sql = "SELECT " . $DB->sql_concat('enr.userid', "'-'", 'enr.courseid') . " AS bcrowid,
+                               enr.userid, enr.courseid, u.firstname, u.lastname, u.email, c.fullname AS course,
                                COALESCE(d.cnt, 0) AS done, COALESCE(t.cnt, 0) AS total $body ORDER BY c.fullname";
                 $recs = $DB->get_records_sql($sql, $params, 0, $limit);
                 $rows = [];
@@ -3182,7 +3339,8 @@ class catalogue {
                     // report for this learner in this course.
                     $saurl = (new \moodle_url(
                         '/local/beacon/view.php',
-                        ['type' => 'report', 'id' => 'student_activity', 'userid' => (int) $r->userid, 'courseid' => (int) $r->courseid]
+                        ['type' => 'report', 'id' => 'student_activity', 'userid' => (int) $r->userid,
+                            'courseid' => (int) $r->courseid]
                     ))->out(false);
                     $rows[] = [cell::text(self::fullname_of($r)), cell::text($r->course),
                                cell::when((int) $r->firstact), cell::when((int) $r->lastact),

@@ -112,7 +112,7 @@ class present {
      */
     public static function asof(string $metricid, int $contextid, int $daysago): ?float {
         global $DB;
-        $target = (int) userdate(time() - $daysago * DAYSECS, '%Y%m%d');
+        $target = (int) userdate(time() - $daysago * DAYSECS, '%Y%m%d', 99, false);
         try {
             $rows = $DB->get_records_select(
                 'local_beacon_snapshot',
