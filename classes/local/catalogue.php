@@ -51,15 +51,17 @@ class catalogue {
      */
     public static function live_enrolments(bool $trackingonly = false): string {
         $extra = $trackingonly ? 'JOIN {course} c ON c.id = e.courseid AND c.enablecompletion = 1' : '';
-        return "SELECT ue.userid, e.courseid
+        // DISTINCT, not GROUP BY: MariaDB (10.11 at least) drops rows when a
+        // grouped derived table is filtered by a correlated EXISTS, which most
+        // reports add for the gradebook-role check.
+        return "SELECT DISTINCT ue.userid, e.courseid
                   FROM {user_enrolments} ue
                   JOIN {enrol} e ON e.id = ue.enrolid
                   $extra
                   JOIN {user} u ON u.id = ue.userid
                  WHERE ue.status = 0 AND e.status = 0
                    AND (ue.timeend = 0 OR ue.timeend > :now)
-                   AND u.deleted = 0 AND u.suspended = 0
-                 GROUP BY ue.userid, e.courseid";
+                   AND u.deleted = 0 AND u.suspended = 0";
     }
 
     /**
@@ -131,11 +133,10 @@ class catalogue {
         $ti = self::unit_task_items_sql();
         $pass = self::unit_task_pass_sql('ti', 'gg');
         $live = $liveonly ? self::live_enrolments()
-            : "SELECT ue.userid, e.courseid
+            : "SELECT DISTINCT ue.userid, e.courseid
                  FROM {user_enrolments} ue
                  JOIN {enrol} e ON e.id = ue.enrolid
-                 JOIN {user} u ON u.id = ue.userid AND u.deleted = 0
-             GROUP BY ue.userid, e.courseid";
+                 JOIN {user} u ON u.id = ue.userid AND u.deleted = 0";
         $gbroles = self::gradebook_roleids();
         $rolesql = $gbroles ? implode(',', $gbroles) : '0';
         return "SELECT enr.userid, enr.courseid,
@@ -2220,11 +2221,10 @@ class catalogue {
                                AND cm.course = a.course AND cm.deletioninprogress = 0
                           JOIN {context} ctx ON ctx.instanceid = cm.id AND ctx.contextlevel = :lactx
                           $editpdfjoin
-                          JOIN (SELECT f.contextid, f.itemid
+                          JOIN (SELECT DISTINCT f.contextid, f.itemid
                                   FROM {files} f
                                  WHERE f.component = :lacomp AND f.filearea = :laarea
-                                   AND f.mimetype = :lamime AND f.filename <> :ladot
-                              GROUP BY f.contextid, f.itemid) pf ON pf.contextid = ctx.id AND pf.itemid = s.id
+                                   AND f.mimetype = :lamime AND f.filename <> :ladot) pf ON pf.contextid = ctx.id AND pf.itemid = s.id
                           JOIN {assign_grades} g ON g.assignment = s.assignment AND g.userid = s.userid
                                AND g.attemptnumber = s.attemptnumber
                      LEFT JOIN (SELECT gradeid, COUNT(*) AS cnt FROM {assignfeedback_editpdf_annot}

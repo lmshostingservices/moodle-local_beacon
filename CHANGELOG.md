@@ -28,6 +28,12 @@ All notable changes to the Beacon (local_beacon) plugin are documented here.
   - New regression tests (`tests/daykeys_test.php`); `marking_activity_test` no longer
     fails on those days.
 - Removed `classes/local/catalogue.php.orig`, a stray backup file shipped in v2.18.0.
+- **Fix: wrong results on MariaDB/MySQL.** A MariaDB optimizer bug drops rows when an
+  enrolment subquery uses GROUP BY with no aggregate and the report then checks the
+  learner's gradebook role (most reports do). Unit results, Course total check,
+  Recertification status and other enrolment-based reports could leave learners out,
+  and the Unit result filter could return nobody. Those subqueries now use SELECT
+  DISTINCT (same result on every database). PostgreSQL sites were not affected.
 - **Moodle Plugin CI passes again** (it had failed since v2.17.1, so no CI release
   ZIP was built for those versions). Code style, PHPDoc parameter lists, two misplaced
   docblocks, eight JavaScript lint warnings, an unhandled clipboard promise in Report
