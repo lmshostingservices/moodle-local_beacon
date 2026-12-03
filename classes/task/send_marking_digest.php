@@ -55,7 +55,7 @@ class send_marking_digest extends \core\task\scheduled_task {
             return;
         }
 
-        $today = (int) userdate(time(), '%Y%m%d');
+        $today = (int) userdate(time(), '%Y%m%d', 99, false);
         $rows = $DB->get_records_select(
             'local_beacon_marking',
             'tocount > 0 AND lastnotified < :today',

@@ -174,14 +174,14 @@ if ($download !== '' && $survey) {
         $out[] = $line;
     }
     $name = clean_filename(get_string('r_student_feedback', 'local_beacon') . ' - ' . $survey->coursename
-        . ($workshopid ? ' - ' . $workshops[$workshopid]->workshopcode : '') . ' - ' . userdate(time(), '%Y%m%d'));
+        . ($workshopid ? ' - ' . $workshops[$workshopid]->workshopcode : '') . ' - ' . userdate(time(), '%Y%m%d', 99, false));
     \core\dataformat::download_data($name, $format, $columns, new ArrayIterator($out));
     exit;
 }
 
 $output = $PAGE->get_renderer('local_beacon');
 
-// ---- Template context. ----
+// Template context.
 $pct = fn(float $f): string => format_float($f * 100, 0) . '%';
 
 // Colours: options that read as neutral are grey; the rest run green → red in order
@@ -356,8 +356,11 @@ $denom = $result['attended'] ?: $result['booked'];
 if ($denom) {
     $withbooking = count(array_filter($rows, fn($r) => $r['workshop'] !== null));
     $tiles[] = ['k' => get_string('fb_tile_rate', 'local_beacon'), 'v' => $pct(min(1, $withbooking / $denom)),
-                'note' => get_string($result['attended'] ? 'fb_rate_attended' : 'fb_rate_booked', 'local_beacon',
-                    (object) ['n' => $withbooking, 'of' => $denom])];
+                'note' => get_string(
+                    $result['attended'] ? 'fb_rate_attended' : 'fb_rate_booked',
+                    'local_beacon',
+                    (object) ['n' => $withbooking, 'of' => $denom]
+                )];
 }
 if ($posq) {
     $tiles[] = ['k' => get_string('fb_tile_positive', 'local_beacon'), 'v' => $pct($totalpos / $posq),
@@ -365,9 +368,12 @@ if ($posq) {
 }
 if ($beforeafter) {
     $tiles[] = ['k' => get_string('fb_tile_change', 'local_beacon'), 'v' => $beforeafter['change'],
-                'note' => get_string('fb_tile_change_note', 'local_beacon',
+                'note' => get_string(
+                    'fb_tile_change_note',
+                    'local_beacon',
                     (object) ['b' => $beforeafter['before']['avg'], 'a' => $beforeafter['after']['avg'],
-                              'max' => $beforeafter['maxscore']])];
+                    'max' => $beforeafter['maxscore']]
+                )];
 }
 
 // Controls.
@@ -403,11 +409,13 @@ $controls = [
     'customers' => $opt($customerlist, $customer),
     'hascustomers' => !empty($customerlist),
     'cohorts' => $seesall ? $opt($q->options('cohort'), $cohortsel[0] ?? '') : [],
-    'from' => !empty($dr['from']) ? userdate($dr['from'], '%Y-%m-%d') : '',
-    'to' => !empty($dr['to']) ? userdate($dr['to'], '%Y-%m-%d') : '',
+    'from' => !empty($dr['from']) ? userdate($dr['from'], '%Y-%m-%d', 99, false) : '',
+    'to' => !empty($dr['to']) ? userdate($dr['to'], '%Y-%m-%d', 99, false) : '',
     'anon' => (bool) $anon,
-    'reseturl' => (new moodle_url('/local/beacon/feedback.php',
-        ($iscourse ? ['contextid' => $context->id] : []) + ['course' => $courseid]))->out(false),
+    'reseturl' => (new moodle_url(
+        '/local/beacon/feedback.php',
+        ($iscourse ? ['contextid' => $context->id] : []) + ['course' => $courseid]
+    ))->out(false),
 ];
 $controls['hascohorts'] = !empty($controls['cohorts']);
 

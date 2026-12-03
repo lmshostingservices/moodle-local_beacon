@@ -219,6 +219,7 @@ define('local_beacon/ui', ['core/str'], function(Str) {
                     charts: counts.charts,
                 }).then(function(s) {
                     sum.textContent = s;
+                    return s;
                 }).catch(function() {
                     sum.textContent = 'Showing ' + counts.stats + ' stat cards, ' + counts.kpis + ' KPI gauges, ' +
                         counts.reports + ' reports and ' + counts.charts + ' charts.';

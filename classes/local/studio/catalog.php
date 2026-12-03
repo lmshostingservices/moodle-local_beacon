@@ -34,7 +34,6 @@ namespace local_beacon\local\studio;
  * surface is safe by construction, and the numbers are auditable.
  */
 class catalog {
-
     /**
      * Every subject Beacon Studio can report on. Keyed by id.
      *
@@ -57,7 +56,7 @@ class catalog {
                   'instructor', 'instructors', 'facilitator', 'facilitators', 'lecturer', 'lecturers', 'staff',
                   'educator', 'educators'];
         return [
-            // ---- Enrolments: one row per person in a course (active enrolments only) ----
+            // Enrolments: one row per person in a course (active enrolments only).
             // A person enrolled twice in one course (e.g. manual + self) is one row.
             'enrolments' => [
                 'label' => 'Enrolments',
@@ -106,7 +105,7 @@ class catalog {
                 'filters' => ['course', 'completed', 'inprogress', 'notstarted', 'notloggedin', 'enrolledsince'],
             ],
 
-            // ---- People: one row per person ----
+            // People: one row per person.
             // Learners/teachers = people with that role in a course they are actively
             // enrolled in. "Users" = every active account.
             'people' => [
@@ -134,7 +133,7 @@ class catalog {
                 'filters' => ['dormant', 'notloggedinsite', 'activelearner', 'neverloggedin', 'course'],
             ],
 
-            // ---- Quiz results: one row per learner per quiz (their final quiz grade) ----
+            // Quiz results: one row per learner per quiz (their final quiz grade).
             'quizresults' => [
                 'label' => 'Quiz results',
                 'grain' => 'one row per learner per quiz (final grade)',
@@ -172,7 +171,7 @@ class catalog {
                 'filters' => ['course'],
             ],
 
-            // ---- Quiz attempts: one row per finished (non-preview) attempt ----
+            // Quiz attempts: one row per finished (non-preview) attempt.
             'quizattempts' => [
                 'label' => 'Quiz attempts',
                 'grain' => 'one row per finished quiz attempt',
@@ -201,7 +200,7 @@ class catalog {
                 'filters' => ['course'],
             ],
 
-            // ---- Activity completions: one row per completed activity ----
+            // Activity completions: one row per completed activity.
             // Complete or complete-pass only (a failed completion is not a completion),
             // and never modules that are being deleted.
             'activities' => [

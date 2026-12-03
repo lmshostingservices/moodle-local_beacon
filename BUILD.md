@@ -34,8 +34,10 @@ node tools/check-stale-zips.js
 ```
 
 ## Notes
-- AMD modules use **named** `define('local_beacon/ui', ...)` / `define('local_beacon/table', ...)`.
-  Keep `amd/src/*.js`, `amd/build/*.js` and `amd/build/*.min.js` identical.
+- AMD modules: edit `amd/src/*.js`, then build `amd/build/*.min.js` + `.min.js.map` with
+  Moodle's own Grunt from the Moodle root (`npx grunt amd --root=local/beacon`). Do not keep
+  unminified copies in `amd/build/`: Moodle Plugin CI fails on them ("no longer generated")
+  and on any `.min.js` that doesn't match a fresh build.
 - DB tables: `local_beacon_request`, `local_beacon_snapshot`. `db/upgrade.php` retires the
   obsolete 0.2.x recipe tables on upgrade — keep the savepoint == `$plugin->version`.
 - No AI credits, no portal API calls. Reads nothing from `local_aiconfig`.

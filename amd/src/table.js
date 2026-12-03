@@ -755,20 +755,21 @@ define('local_beacon/table', ['core/str'], function(Str) {
 
     var init = function() {
         Str.get_strings([
-            {key: 'drilltofilter',  component: 'local_beacon'},
-            {key: 'removefilter',   component: 'local_beacon'},
+            {key: 'drilltofilter', component: 'local_beacon'},
+            {key: 'removefilter', component: 'local_beacon'},
             {key: 'clearselection', component: 'local_beacon'},
-            {key: 'applyfilters',   component: 'local_beacon'},
+            {key: 'applyfilters', component: 'local_beacon'},
         ]).then(function(s) {
-            STR.drilltofilter  = s[0];
-            STR.removefilter   = s[1];
+            STR.drilltofilter = s[0];
+            STR.removefilter = s[1];
             STR.clearselection = s[2];
-            STR.applyfilters   = s[3];
+            STR.applyfilters = s[3];
             document.querySelectorAll('[data-region="beacon-table"]').forEach(function(root) {
                 if (root.querySelector('[data-role="table"]')) {
                     new Table(root);
                 }
             });
+            return s;
         }).catch(function() {
             // If string loading fails, fall back to English defaults and still init.
             document.querySelectorAll('[data-region="beacon-table"]').forEach(function(root) {

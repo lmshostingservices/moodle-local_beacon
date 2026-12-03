@@ -271,6 +271,9 @@ require(['local_beacon/ui'], function(UI) {
                 setTimeout(function() {
                     copy.textContent = label;
                 }, 1600);
+                return true;
+            }).catch(function() {
+                // Copying is a convenience: the SQL stays selectable on the page.
             });
         });
     }

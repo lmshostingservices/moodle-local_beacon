@@ -49,7 +49,7 @@ class record_snapshots extends \core\task\scheduled_task {
         global $DB;
 
         $context = \context_system::instance();
-        $daykey = (int) userdate(time(), '%Y%m%d');
+        $daykey = (int) userdate(time(), '%Y%m%d', 99, false);
         $now = time();
 
         // One computation per metric: writes the read-through cache and returns
@@ -85,7 +85,7 @@ class record_snapshots extends \core\task\scheduled_task {
         $DB->delete_records_select(
             'local_beacon_snapshot',
             'daykey < :cut',
-            ['cut' => (int) userdate($now - 400 * DAYSECS, '%Y%m%d')]
+            ['cut' => (int) userdate($now - 400 * DAYSECS, '%Y%m%d', 99, false)]
         );
     }
 }

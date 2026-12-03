@@ -37,6 +37,7 @@ namespace local_beacon\local;
  *   entity multi-selects  cohort · group · course · category · role · auth · enrolmethod
  *   date range            daterange (with one-click presets)
  *   single-column bands   idle · certstatus · policystatus · proficiency · contextlevel · coursetotal · unitresult · recertstatus
+ *                         credlyissue · credlystate
  */
 class filterset {
     /** @var \context The report context. */
@@ -82,6 +83,8 @@ class filterset {
         'coursetotal'  => ['reached', 'notreached'],
         'unitresult'   => ['competent', 'nyc', 'incomplete'],
         'recertstatus' => ['overdue', 'duesoon', 'current', 'new'],
+        'credlyissue'  => ['issued', 'pending', 'processing', 'failed', 'cancelled'],
+        'credlystate'  => ['pending', 'accepted', 'rejected', 'revoked'],
     ];
 
     /** Preset tokens for the date-range filter. */
@@ -572,10 +575,10 @@ class filterset {
                 $out['f_preset'] = $dr['preset'];
             } else {
                 if ($dr['from'] !== null) {
-                    $out['f_from'] = userdate($dr['from'], '%Y-%m-%d');
+                    $out['f_from'] = userdate($dr['from'], '%Y-%m-%d', 99, false);
                 }
                 if ($dr['to'] !== null) {
-                    $out['f_to'] = userdate($dr['to'], '%Y-%m-%d');
+                    $out['f_to'] = userdate($dr['to'], '%Y-%m-%d', 99, false);
                 }
             }
         }
@@ -663,8 +666,11 @@ class filterset {
                 // 'user'/'course' pair is still used for the automatic viewer scope.
                 $mcol = is_array($binding) ? ($binding['marker'] ?? '') : '';
                 if ($mcol !== '') {
-                    [$insql, $inparams] = $DB->get_in_or_equal($this->active[$type], SQL_PARAMS_NAMED,
-                        'bcf' . ($this->seq++) . '_');
+                    [$insql, $inparams] = $DB->get_in_or_equal(
+                        $this->active[$type],
+                        SQL_PARAMS_NAMED,
+                        'bcf' . ($this->seq++) . '_'
+                    );
                     $frags[] = "$mcol $insql";
                     $params += $inparams;
                     continue;
@@ -865,7 +871,8 @@ class filterset {
                         $or[] = "($col > :$a AND $col <= :$b)";
                         $params[$a] = $now;
                         $params[$b] = $now + 30 * DAYSECS;
-                    } else { // Lapsed.
+                    } else {
+                        // Lapsed.
                         $p = 'bcf' . ($this->seq++);
                         $or[] = "($col > 0 AND $col <= :$p)";
                         $params[$p] = $now;
@@ -898,7 +905,8 @@ class filterset {
                         $or[] = "$col >= 80";
                     } else if ($t === 'mid') {
                         $or[] = "($col >= 50 AND $col < 80)";
-                    } else { // Low.
+                    } else {
+                        // Low.
                         $or[] = "$col < 50";
                     }
                     break;
@@ -908,6 +916,8 @@ class filterset {
                     break;
                 case 'unitresult':
                 case 'recertstatus':
+                case 'credlyissue':
+                case 'credlystate':
                     // Column $col is an expression giving one of the band's tokens.
                     $p = 'bcf' . ($this->seq++);
                     $or[] = "$col = :$p";
@@ -919,7 +929,8 @@ class filterset {
                         $or[] = "$col >= 100";
                     } else if ($t === 'inprogress') {
                         $or[] = "($col > 0 AND $col < 100)";
-                    } else { // Not started.
+                    } else {
+                        // Not started.
                         $or[] = "$col = 0";
                     }
                     break;

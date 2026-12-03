@@ -124,8 +124,13 @@ class charts {
                 $total = $c->DB->count_records_sql("SELECT COUNT(1) FROM (" . catalogue::live_enrolments() . ") enr
                           JOIN {course} c ON c.id = enr.courseid AND c.id <> 1
                           JOIN {user} u ON u.id = enr.userid WHERE 1 = 1 $fw", ['now' => $c->now] + $fp);
-                return self::single($labels, $vals, 'col_learners', 'growth',
-                    ['value' => self::num($total), 'note' => get_string('chart_note_liveenrolments', 'local_beacon')]);
+                return self::single(
+                    $labels,
+                    $vals,
+                    'col_learners',
+                    'growth',
+                    ['value' => self::num($total), 'note' => get_string('chart_note_liveenrolments', 'local_beacon')]
+                );
             }];
         $d[] = ['id' => 'enrolmethods', 'section' => 'growth', 'type' => 'doughnut', 'report' => 'enrolment_details',
             'run' => function ($c) {
@@ -146,8 +151,13 @@ class charts {
                         ? get_string('pluginname', 'enrol_' . $r->enrol) : ucfirst($r->enrol);
                     $vals[] = (int) $r->n;
                 }
-                return self::single($labels, $vals, 'col_learners', 'growth',
-                    ['value' => self::num(array_sum($vals)), 'note' => get_string('chart_note_liveenrolments', 'local_beacon')]);
+                return self::single(
+                    $labels,
+                    $vals,
+                    'col_learners',
+                    'growth',
+                    ['value' => self::num(array_sum($vals)), 'note' => get_string('chart_note_liveenrolments', 'local_beacon')]
+                );
             }];
 
         // Engagement.
@@ -177,8 +187,13 @@ class charts {
                     $vals[] = $bykey[userdate($ts, '%Y%m%d', 99, false, false)] ?? 0;
                 }
                 $total = array_sum($vals);
-                return self::single($labels, $vals, 'chart_s_interactions', 'engagement',
-                    ['value' => self::num(round($total / $days)), 'note' => get_string('chart_note_perday90', 'local_beacon')]);
+                return self::single(
+                    $labels,
+                    $vals,
+                    'chart_s_interactions',
+                    'engagement',
+                    ['value' => self::num(round($total / $days)), 'note' => get_string('chart_note_perday90', 'local_beacon')]
+                );
             }];
         $d[] = ['id' => 'weekday', 'section' => 'engagement', 'type' => 'bar',
             'run' => function ($c) {
@@ -195,9 +210,17 @@ class charts {
                 }
                 $vals = array_values($vals);
                 $best = $vals ? array_search(max($vals), $vals) : false;
-                return self::single($labels, $vals, 'chart_s_interactions', 'engagement',
+                return self::single(
+                    $labels,
+                    $vals,
+                    'chart_s_interactions',
+                    'engagement',
                     ['value' => ($best !== false && max($vals) > 0) ? $labels[$best] : '—',
-                     'note' => get_string('chart_note_busiestday', 'local_beacon')]);
+                    'note' => get_string(
+                        'chart_note_busiestday',
+                        'local_beacon'
+                    )]
+                );
             }];
         $d[] = ['id' => 'hourofday', 'section' => 'engagement', 'type' => 'bar',
             'run' => function ($c) {
@@ -211,9 +234,17 @@ class charts {
                     $labels[] = sprintf('%02d:00', $i);
                 }
                 $best = max($vals) > 0 ? array_search(max($vals), $vals) : false;
-                return self::single($labels, $vals, 'chart_s_interactions', 'engagement',
+                return self::single(
+                    $labels,
+                    $vals,
+                    'chart_s_interactions',
+                    'engagement',
                     ['value' => $best !== false ? $labels[$best] : '—',
-                     'note' => get_string('chart_note_busiesthour', 'local_beacon')]);
+                    'note' => get_string(
+                        'chart_note_busiesthour',
+                        'local_beacon'
+                    )]
+                );
             }];
         $d[] = ['id' => 'lastaccess', 'section' => 'engagement', 'type' => 'bar', 'report' => 'inactive_learners',
             'run' => function ($c) {
@@ -241,9 +272,17 @@ class charts {
                 }
                 $total = array_sum($vals);
                 $stale = $vals[2] + $vals[3] + $vals[4];
-                return self::single($labels, $vals, 'col_learners', 'engagement',
+                return self::single(
+                    $labels,
+                    $vals,
+                    'col_learners',
+                    'engagement',
                     ['value' => $total ? round(100 * $stale / $total) . '%' : '—',
-                     'note' => get_string('chart_note_notseen30', 'local_beacon')]);
+                    'note' => get_string(
+                        'chart_note_notseen30',
+                        'local_beacon'
+                    )]
+                );
             }];
 
         // Progress.
@@ -279,9 +318,17 @@ class charts {
                     $vals[] = isset($recs[$st]) ? (int) $recs[$st]->n : 0;
                 }
                 $total = array_sum($vals);
-                $data = self::single($labels, $vals, 'col_learners', 'progress',
+                $data = self::single(
+                    $labels,
+                    $vals,
+                    'col_learners',
+                    'progress',
                     ['value' => $total ? round(100 * $vals[0] / $total) . '%' : '—',
-                     'note' => get_string('chart_note_completedshare', 'local_beacon')]);
+                    'note' => get_string(
+                        'chart_note_completedshare',
+                        'local_beacon'
+                    )]
+                );
                 $data['series'][0]['colors'] = ['#0e9c7b', '#b7791f', '#c7cdd6'];
                 return $data;
             }];
@@ -307,9 +354,17 @@ class charts {
                     $rows[] = [$names[$cid] ?? '#' . $cid, (int) $r->total ? round(100 * $r->done / $r->total, 1) : 0];
                 }
                 usort($rows, fn($a, $b) => $b[1] <=> $a[1]);
-                $data = self::single(array_column($rows, 0), array_column($rows, 1), 'chart_s_completionrate', 'progress',
+                $data = self::single(
+                    array_column($rows, 0),
+                    array_column($rows, 1),
+                    'chart_s_completionrate',
+                    'progress',
                     ['value' => $alltotal ? round(100 * $alldone / $alltotal) . '%' : '—',
-                     'note' => get_string('chart_note_acrosscourses', 'local_beacon')]);
+                    'note' => get_string(
+                        'chart_note_acrosscourses',
+                        'local_beacon'
+                    )]
+                );
                 $data['percent'] = true;
                 return $data;
             }];
@@ -407,8 +462,13 @@ class charts {
                     $labels[] = get_string('chart_band_wait' . $band, 'local_beacon');
                     $vals[] = isset($recs[$band]) ? (int) $recs[$band]->n : 0;
                 }
-                $data = self::single($labels, $vals, 'chart_s_waiting', 'assessment',
-                    ['value' => self::num(array_sum($vals)), 'note' => get_string('chart_note_waiting', 'local_beacon')]);
+                $data = self::single(
+                    $labels,
+                    $vals,
+                    'chart_s_waiting',
+                    'assessment',
+                    ['value' => self::num(array_sum($vals)), 'note' => get_string('chart_note_waiting', 'local_beacon')]
+                );
                 $data['series'][0]['colors'] = ['#0e9c7b', '#b7791f', '#c2410c', '#b91c1c'];
                 return $data;
             }];
@@ -426,8 +486,13 @@ class charts {
                     $labels[] = $names[$cid] ?? '#' . $cid;
                     $vals[] = (int) $r->n;
                 }
-                return self::single($labels, $vals, 'chart_s_waiting', 'assessment',
-                    ['value' => (string) count($labels), 'note' => get_string('chart_note_coursesbacklog', 'local_beacon')]);
+                return self::single(
+                    $labels,
+                    $vals,
+                    'chart_s_waiting',
+                    'assessment',
+                    ['value' => (string) count($labels), 'note' => get_string('chart_note_coursesbacklog', 'local_beacon')]
+                );
             }];
         $d[] = ['id' => 'gradedist', 'section' => 'assessment', 'type' => 'bar', 'report' => 'grade_summary',
             'run' => function ($c) {
@@ -460,9 +525,17 @@ class charts {
                     $vals[] = isset($recs[$band]) ? (int) $recs[$band]->n : 0;
                 }
                 $total = array_sum($vals);
-                $data = self::single($labels, $vals, 'col_learners', 'assessment',
+                $data = self::single(
+                    $labels,
+                    $vals,
+                    'col_learners',
+                    'assessment',
                     ['value' => $total ? round(100 * ($total - $vals[0]) / $total) . '%' : '—',
-                     'note' => get_string('chart_note_atleast50', 'local_beacon')]);
+                    'note' => get_string(
+                        'chart_note_atleast50',
+                        'local_beacon'
+                    )]
+                );
                 $data['series'][0]['colors'] = ['#b91c1c', '#b7791f', '#0e7c93', '#2563c9', '#0e9c7b'];
                 return $data;
             }];
@@ -491,8 +564,13 @@ class charts {
                     $wn += (int) $r->attempts;
                 }
                 usort($rows, fn($a, $b) => $b[1] <=> $a[1]);
-                $data = self::single(array_column($rows, 0), array_column($rows, 1), 'chart_s_avgscore', 'assessment',
-                    ['value' => $wn ? round($wsum / $wn) . '%' : '—', 'note' => get_string('chart_note_avgscore', 'local_beacon')]);
+                $data = self::single(
+                    array_column($rows, 0),
+                    array_column($rows, 1),
+                    'chart_s_avgscore',
+                    'assessment',
+                    ['value' => $wn ? round($wsum / $wn) . '%' : '—', 'note' => get_string('chart_note_avgscore', 'local_beacon')]
+                );
                 $data['percent'] = true;
                 return $data;
             }];
@@ -730,8 +808,14 @@ class charts {
      * @param string $agg count | distinct | avg.
      * @return float[]
      */
-    private static function monthly(\stdClass $c, string $from, array $params, string $tscol, string $valexpr,
-            string $agg): array {
+    private static function monthly(
+        \stdClass $c,
+        string $from,
+        array $params,
+        string $tscol,
+        string $valexpr,
+        string $agg
+    ): array {
         $p = 'cb' . (self::$seq++) . '_';
         $bounds = $c->bounds;
         $last = count($bounds) - 1;
@@ -770,8 +854,17 @@ class charts {
      * @param string $better higher | lower.
      * @return array
      */
-    private static function trend(\stdClass $c, string $from, array $params, string $tscol, string $valexpr, string $agg,
-            string $section, string $headline, string $better): array {
+    private static function trend(
+        \stdClass $c,
+        string $from,
+        array $params,
+        string $tscol,
+        string $valexpr,
+        string $agg,
+        string $section,
+        string $headline,
+        string $better
+    ): array {
         $vals = self::monthly($c, $from, $params, $tscol, $valexpr, $agg);
         $prev = array_slice($vals, 0, $c->n);
         $cur = array_slice($vals, $c->n);

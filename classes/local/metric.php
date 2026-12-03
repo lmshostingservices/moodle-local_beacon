@@ -65,14 +65,14 @@ class metric {
     /** @var string|null Table this metric depends on; null = always available. */
     public ?string $requirestable;
 
+    /** @var string Plugin whose language file holds this metric's strings. */
+    public string $component = 'local_beacon';
+
     /**
      * Build a metric from a definition array.
      *
      * @param array $d Definition.
      */
-    /** @var string plugin whose language file holds this metric's strings */
-    public string $component = 'local_beacon';
-
     public function __construct(array $d) {
         $this->component = $d['component'] ?? 'local_beacon';
         $this->id            = $d['id'];

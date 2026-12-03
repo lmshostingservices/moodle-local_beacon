@@ -652,10 +652,10 @@ class detail implements renderable, templatable {
         ];
     }
 
-    /** URL parameter each filter type reads. */
     /** @var int Rows loaded into the interactive table (matches the export cap). */
     private const ROWCAP = 5000;
 
+    /** @var array URL parameter each filter type reads. */
     private const FPARAM = [
         'cohort' => 'f_cohort', 'cohortid' => 'f_cohortid', 'group' => 'f_group',
         'course' => 'f_course', 'category' => 'f_cat', 'trainer' => 'f_trainer',
@@ -665,6 +665,7 @@ class detail implements renderable, templatable {
         'proficiency' => 'f_proficiency', 'contextlevel' => 'f_contextlevel',
         'gradeband' => 'f_gradeband', 'progressband' => 'f_progressband', 'coursetotal' => 'f_coursetotal',
         'unitresult' => 'f_unitresult', 'recertstatus' => 'f_recertstatus',
+        'credlyissue' => 'f_credlyissue', 'credlystate' => 'f_credlystate',
     ];
 
     /** The string-key suffix (under filter_) each type displays as. */
@@ -676,6 +677,7 @@ class detail implements renderable, templatable {
         'policystatus' => 'policystatus', 'proficiency' => 'proficiency', 'contextlevel' => 'contextlevel',
         'gradeband' => 'gradeband', 'progressband' => 'progressband', 'coursetotal' => 'coursetotal',
         'unitresult' => 'unitresult', 'recertstatus' => 'recertstatus',
+        'credlyissue' => 'credlyissue', 'credlystate' => 'credlystate',
     ];
 
     /**
@@ -708,8 +710,8 @@ class detail implements renderable, templatable {
                     $presets[] = ['token' => $tok, 'label' => get_string('preset_' . $tok, 'local_beacon'),
                                   'selected' => $preset === $tok];
                 }
-                $from = ($dr && $dr['from'] !== null && $preset === '') ? userdate($dr['from'], '%Y-%m-%d') : '';
-                $to = ($dr && $dr['to'] !== null && $preset === '') ? userdate($dr['to'], '%Y-%m-%d') : '';
+                $from = ($dr && $dr['from'] !== null && $preset === '') ? userdate($dr['from'], '%Y-%m-%d', 99, false) : '';
+                $to = ($dr && $dr['to'] !== null && $preset === '') ? userdate($dr['to'], '%Y-%m-%d', 99, false) : '';
                 $summary = '';
                 if ($dr) {
                     $summary = $preset !== '' ? get_string('preset_' . $preset, 'local_beacon')
@@ -770,7 +772,7 @@ class detail implements renderable, templatable {
             ];
         }
 
-        // "Clear all" carries the interaction sentinel so it truly clears (rather
+        // The "Clear all" link carries the interaction sentinel so it truly clears (rather
         // than re-applying the first-load defaults such as the group pre-tick).
         $clearurl = (new \moodle_url($base, ['f_touched' => 1]))->out(false);
 

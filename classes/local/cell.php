@@ -51,6 +51,7 @@ class cell {
      *
      * @param float|int $number Number.
      * @param string|null $display Display string (defaults to the number).
+     * @param string|null $url Optional link target.
      * @return array
      */
     public static function number($number, ?string $display = null, ?string $url = null): array {

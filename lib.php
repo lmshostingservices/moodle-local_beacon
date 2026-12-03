@@ -59,7 +59,7 @@ function local_beacon_extend_navigation(global_navigation $navigation): void {
         }
     };
 
-    // "Main navigation" here serves themes that still render the classic
+    // The "Main navigation" node here serves themes that still render the classic
     // navigation tree (e.g. Classic). Boost-based themes' top bar is fed by the
     // primary_extend hook instead — see \local_beacon\hook_callbacks.
     if (in_array('nav', $places, true)) {

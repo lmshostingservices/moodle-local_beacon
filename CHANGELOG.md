@@ -2,6 +2,44 @@
 
 All notable changes to the Beacon (local_beacon) plugin are documented here.
 
+## [v2.19.0] - 2026-12-03
+- **New report: Digital badges (Credly)** (Compliance). One row per badge recorded by
+  Credly Badges (local_credly): learner, email, course, badge, assessment, grade %,
+  **Issue status** (Issued, Pending, Processing, Failed, Cancelled), **Date issued**,
+  **Credly status** (Pending, Accepted, Rejected, Revoked), **Accepted** date and a
+  **View badge** link to Credly.
+  - Filters: category, course, group, trainer, cohort, Issue status, Credly status and
+    date issued.
+  - Shown only on sites with local_credly installed. Credly status and Accepted need
+    local_credly 1.0.5 or later; on older versions they stay blank. Switched on for
+    existing sites by the upgrade.
+- **Fix: dates on the 1st-9th of each month.** Moodle's `userdate()` drops the day's
+  leading zero unless told not to, so on those days Beacon produced `2026-12-3` and
+  `2026123` instead of `2026-12-03` and `20261203`. Fixed in all 15 places:
+  - The **trainer marking digest** was not sent on the 1st-9th (today's key looked
+    smaller than last month's).
+  - **KPI snapshots** taken on the 1st-9th were deleted by the 13-month clean-up and
+    sorted out of order in sparklines and "vs last period" comparisons.
+  - **Custom date ranges** were dropped on those days from saved views, scheduled
+    deliveries, drill-through links and the date inputs.
+  - The upgrade converts day keys already stored in the old form. Snapshots that the
+    clean-up already deleted can't be recovered.
+  - Download file names now always use YYYYMMDD.
+  - New regression tests (`tests/daykeys_test.php`); `marking_activity_test` no longer
+    fails on those days.
+- Removed `classes/local/catalogue.php.orig`, a stray backup file shipped in v2.18.0.
+- **Fix: wrong results on MariaDB/MySQL.** A MariaDB optimizer bug drops rows when an
+  enrolment subquery uses GROUP BY with no aggregate and the report then checks the
+  learner's gradebook role (most reports do). Unit results, Course total check,
+  Recertification status and other enrolment-based reports could leave learners out,
+  and the Unit result filter could return nobody. Those subqueries now use SELECT
+  DISTINCT (same result on every database). PostgreSQL sites were not affected.
+- **Moodle Plugin CI passes again** (it had failed since v2.17.1, so no CI release
+  ZIP was built for those versions). Code style, PHPDoc parameter lists, two misplaced
+  docblocks, eight JavaScript lint warnings, an unhandled clipboard promise in Report
+  Studio, and the stylesheet's formatting (whitespace only: the rules are unchanged).
+  No change to how Beacon looks or behaves.
+
 ## [v2.18.0] - 2026-11-30
 - **New report: Recertification status** (Compliance). One row per learner in every
   course with a Course Recertification (local_recertify) schedule, colour-coded:

@@ -51,14 +51,14 @@ class report {
     /** @var string|null Column-label string key the date range applies to. */
     public ?string $datelabel;
 
+    /** @var string Plugin whose language file holds this report's strings. */
+    public string $component = 'local_beacon';
+
     /**
      * Constructor.
      *
      * @param array $d Definition.
      */
-    /** @var string plugin whose language file holds this report's strings */
-    public string $component = 'local_beacon';
-
     public function __construct(array $d) {
         $this->component = $d['component'] ?? 'local_beacon';
         $this->id            = $d['id'];
