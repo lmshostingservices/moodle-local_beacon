@@ -2224,7 +2224,8 @@ class catalogue {
                           JOIN (SELECT DISTINCT f.contextid, f.itemid
                                   FROM {files} f
                                  WHERE f.component = :lacomp AND f.filearea = :laarea
-                                   AND f.mimetype = :lamime AND f.filename <> :ladot) pf ON pf.contextid = ctx.id AND pf.itemid = s.id
+                                   AND f.mimetype = :lamime AND f.filename <> :ladot) pf
+                            ON pf.contextid = ctx.id AND pf.itemid = s.id
                           JOIN {assign_grades} g ON g.assignment = s.assignment AND g.userid = s.userid
                                AND g.attemptnumber = s.attemptnumber
                      LEFT JOIN (SELECT gradeid, COUNT(*) AS cnt FROM {assignfeedback_editpdf_annot}
