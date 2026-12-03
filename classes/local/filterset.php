@@ -871,7 +871,8 @@ class filterset {
                         $or[] = "($col > :$a AND $col <= :$b)";
                         $params[$a] = $now;
                         $params[$b] = $now + 30 * DAYSECS;
-                    } else { // Lapsed.
+                    } else {
+                        // Lapsed.
                         $p = 'bcf' . ($this->seq++);
                         $or[] = "($col > 0 AND $col <= :$p)";
                         $params[$p] = $now;
@@ -904,7 +905,8 @@ class filterset {
                         $or[] = "$col >= 80";
                     } else if ($t === 'mid') {
                         $or[] = "($col >= 50 AND $col < 80)";
-                    } else { // Low.
+                    } else {
+                        // Low.
                         $or[] = "$col < 50";
                     }
                     break;
@@ -927,7 +929,8 @@ class filterset {
                         $or[] = "$col >= 100";
                     } else if ($t === 'inprogress') {
                         $or[] = "($col > 0 AND $col < 100)";
-                    } else { // Not started.
+                    } else {
+                        // Not started.
                         $or[] = "$col = 0";
                     }
                     break;
