@@ -25,9 +25,9 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_beacon';
-$plugin->version   = 2026120300;      // 3 Dec 2026 .00 — Digital badges (Credly) report; day-key fix.
+$plugin->version   = 2026120900;      // 9 Dec 2026 .00 — Marking Queue ignores Grade type None.
 $plugin->requires  = 2024042200;      // Moodle 4.4.0.
 $plugin->supported = [404, 503];      // Moodle 4.4 through 5.3 (install-tested on 5.3).
 $plugin->maturity  = MATURITY_STABLE;
-$plugin->release   = '2.19.0';        // Digital badges (Credly) report.
-$plugin->release_prev = '2.18.0';
+$plugin->release   = '2.19.1';        // Fix: Grade type None assignments in the Marking Queue.
+$plugin->release_prev = '2.19.0';

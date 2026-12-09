@@ -424,7 +424,8 @@ class catalogue {
             return [$sql, $params];
         };
 
-        // Assignments submitted but not yet graded.
+        // Assignments submitted but not yet graded. Grade type None (assign.grade = 0)
+        // can never be graded, so those assignments never enter the queue.
         [$afw, $afp] = $q->where(['cohort' => 'u.id', 'course' => 'a.course', 'category' => 'a.course',
             'group' => 's.userid', 'studentemail' => 'u.email',
             'trainer' => ['user' => 's.userid', 'course' => 'a.course'],
@@ -440,6 +441,7 @@ class catalogue {
               LEFT JOIN {course_modules} cm ON cm.instance = a.id
                         AND cm.module = md.id AND cm.course = a.course
                   WHERE s.latest = 1 AND s.status = 'submitted'
+                    AND a.grade <> 0
                     AND (g.id IS NULL OR g.grade IS NULL OR g.grade < 0) $afw";
         $asql = "SELECT s.id, s.userid, a.course AS courseid, cm.id AS cmid,
                         u.firstname, u.lastname, u.email, c.fullname AS course,
@@ -972,6 +974,7 @@ class catalogue {
                      LEFT JOIN {assign_grades} g ON g.assignment = s.assignment
                                AND g.userid = s.userid AND g.attemptnumber = s.attemptnumber
                          WHERE s.latest = 1 AND s.status = 'submitted'
+                           AND a.grade <> 0
                            AND (g.id IS NULL OR g.grade IS NULL OR g.grade < 0)";
                 return [$DB->count_records_sql($sql), null];
             },
@@ -1105,9 +1108,11 @@ class catalogue {
                           SUM(CASE WHEN g.grade IS NOT NULL AND g.grade >= 0 THEN 1 ELSE 0 END) AS num,
                           COUNT(*) AS den
                         FROM {assign_submission} s
+                        JOIN {assign} a ON a.id = s.assignment
                    LEFT JOIN {assign_grades} g ON g.assignment = s.assignment
                              AND g.userid = s.userid AND g.attemptnumber = s.attemptnumber
-                       WHERE s.latest = 1 AND s.status = 'submitted'";
+                       WHERE s.latest = 1 AND s.status = 'submitted'
+                         AND a.grade <> 0";
                 $r = $DB->get_record_sql($sql);
                 $den = (int) ($r->den ?? 0);
                 return [$den ? 100.0 * (int)$r->num / $den : null, $den];
@@ -1122,9 +1127,11 @@ class catalogue {
                 // How long the oldest still-unmarked submission has been waiting.
                 $sql = "SELECT MIN(s.timemodified) AS oldest
                           FROM {assign_submission} s
+                          JOIN {assign} a ON a.id = s.assignment
                      LEFT JOIN {assign_grades} g ON g.assignment = s.assignment
                                AND g.userid = s.userid AND g.attemptnumber = s.attemptnumber
                          WHERE s.latest = 1 AND s.status = 'submitted'
+                           AND a.grade <> 0
                            AND (g.id IS NULL OR g.grade IS NULL OR g.grade < 0)";
                 $oldest = $DB->get_field_sql($sql);
                 if ($oldest === null || $oldest === false || (int) $oldest === 0) {
@@ -3130,7 +3137,7 @@ class catalogue {
                 [$sw1, $sp1] = $q->where($smap);
                 [$sw2, $sp2] = $q->where($smap);
                 $params = $ofp + $sp1 + $sp2;
-                $sql = "SELECT a.id, a.name AS assignment, c.fullname AS course,
+                $sql = "SELECT a.id, a.name AS assignment, c.fullname AS course, a.grade AS gradetype,
                           (SELECT COUNT(*) FROM {assign_submission} s
                             WHERE s.assignment = a.id AND s.latest = 1 AND s.status = 'submitted' $sw1) AS submitted,
                           (SELECT COUNT(*) FROM {assign_submission} s
@@ -3145,7 +3152,8 @@ class catalogue {
                 $recs = $DB->get_records_sql($sql, $params, 0, $limit);
                 $rows = [];
                 foreach ($recs as $r) {
-                    $pending = (int)$r->submitted - (int)$r->graded;
+                    // Grade type None (assign.grade = 0) can never be graded, so nothing is pending.
+                    $pending = (int)$r->gradetype === 0 ? 0 : (int)$r->submitted - (int)$r->graded;
                     $rows[] = [cell::text(format_string($r->assignment)), cell::text($r->course),
                                cell::number((int)$r->submitted), cell::number((int)$r->graded),
                                $pending > 0 ? array_merge(cell::number($pending), ['badge' => 'w', 'isstatus' => true])
