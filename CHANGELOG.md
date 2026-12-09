@@ -2,6 +2,20 @@
 
 All notable changes to the Beacon (local_beacon) plugin are documented here.
 
+## [v2.19.1] - 2026-12-09
+- **Fix: Grade type None assignments stuck in the Marking Queue.** Assignments whose
+  Grade type is None (`assign.grade = 0`), such as self-assessment checklists and other
+  drop-box activities, can never be graded, but their submissions stayed in the queue
+  forever. They are now left out everywhere the "awaiting marking" rule is used:
+  - **Marking Queue** and **My marking queue** reports.
+  - **Trainer badge counts and marking digest** (refresh task).
+  - **Awaiting marking** and **Marking backlog (days)** stats.
+  - **Feedback rate** KPI (None submissions no longer count against it).
+  - **Marking backlog by age** and **Backlog by course** charts.
+  - **Assignment status** report: a None assignment now shows 0 pending.
+  - Point (positive) and Scale (negative) assignments are unchanged.
+  - New regression test `tests/grade_type_none_test.php`.
+
 ## [v2.19.0] - 2026-12-03
 - **New report: Digital badges (Credly)** (Compliance). One row per badge recorded by
   Credly Badges (local_credly): learner, email, course, badge, assessment, grade %,

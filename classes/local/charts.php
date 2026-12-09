@@ -911,7 +911,8 @@ class charts {
 
     /**
      * FROM … WHERE for assignment submissions still waiting to be graded (the
-     * same rule as the marking queue).
+     * same rule as the marking queue). Assignments with Grade type None
+     * (assign.grade = 0) can never be graded, so they are left out.
      *
      * @param string $fw Filter fragment.
      * @return string
@@ -924,6 +925,7 @@ class charts {
            LEFT JOIN {assign_grades} g ON g.assignment = s.assignment AND g.userid = s.userid
                      AND g.attemptnumber = s.attemptnumber
                WHERE s.latest = 1 AND s.status = 'submitted'
+                 AND a.grade <> 0
                  AND (g.id IS NULL OR g.grade IS NULL OR g.grade < 0) $fw";
     }
 

@@ -125,6 +125,7 @@ class marking {
              LEFT JOIN {assign_grades} g ON g.assignment = s.assignment
                        AND g.userid = s.userid AND g.attemptnumber = s.attemptnumber
                  WHERE s.latest = 1 AND s.status = 'submitted'
+                   AND a.grade <> 0
                    AND (g.id IS NULL OR g.grade IS NULL OR g.grade < 0)
                    AND $scope";
         $rec = $DB->get_record_sql($sql, $params);
