@@ -25,9 +25,9 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_beacon';
-$plugin->version   = 2026121000;      // 10 Dec 2026 .00 — YouTube engagement reports.
+$plugin->version   = 2026121000;      // 10 Dec 2026 .00 — SCORM and YouTube engagement reports.
 $plugin->requires  = 2024042200;      // Moodle 4.4.0.
 $plugin->supported = [404, 503];      // Moodle 4.4 through 5.3 (install-tested on 5.3).
 $plugin->maturity  = MATURITY_STABLE;
-$plugin->release   = '2.20.0';        // YouTube engagement reports.
+$plugin->release   = '2.20.0';        // SCORM and YouTube engagement reports.
 $plugin->release_prev = '2.19.1';

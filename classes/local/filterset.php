@@ -37,7 +37,7 @@ namespace local_beacon\local;
  *   entity multi-selects  cohort · group · course · category · role · auth · enrolmethod
  *   date range            daterange (with one-click presets)
  *   single-column bands   idle · certstatus · policystatus · proficiency · contextlevel · coursetotal · unitresult · recertstatus
- *                         credlyissue · credlystate · ytwatched
+ *                         credlyissue · credlystate · ytwatched · scormstatus
  */
 class filterset {
     /** @var \context The report context. */
@@ -86,6 +86,7 @@ class filterset {
         'credlyissue'  => ['issued', 'pending', 'processing', 'failed', 'cancelled'],
         'credlystate'  => ['pending', 'accepted', 'rejected', 'revoked'],
         'ytwatched'    => ['most', 'some', 'little'],
+        'scormstatus'  => ['passed', 'completed', 'failed', 'incomplete', 'notattempted'],
     ];
 
     /** Preset tokens for the date-range filter. */
@@ -923,6 +924,12 @@ class filterset {
                     $p = 'bcf' . ($this->seq++);
                     $or[] = "$col = :$p";
                     $params[$p] = $t;
+                    break;
+                case 'scormstatus':
+                    // Column $col is the SCORM status rank from the scorm_activity report.
+                    $ranks = ['passed' => '= 5', 'completed' => '= 4', 'failed' => '= 3',
+                        'incomplete' => 'IN (1, 2)', 'notattempted' => '= 0'];
+                    $or[] = "$col " . $ranks[$t];
                     break;
                 case 'ytwatched':
                     // Column $col is how much of a video was watched, 0-100.
