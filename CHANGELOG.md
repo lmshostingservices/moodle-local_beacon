@@ -3,6 +3,19 @@
 All notable changes to the Beacon (local_beacon) plugin are documented here.
 
 ## [v2.20.0] - 2026-12-10
+- **New: SCORM reports from the packages' own tracking data** (Assessment family). Teachers
+  see only the courses they teach; admins see everything.
+  - **SCORM activity**: one row per learner per SCORM — best status across attempts
+    (passed, completed, failed, incomplete, not attempted; SCORM 1.2 and 2004), best and
+    latest score, total time, attempts, first opened, last accessed. New **SCORM status**
+    filter.
+  - **SCORM attempt detail**: one row per attempt per SCO with every standard value the
+    package recorded — completion and success status, score raw/min/max/scaled, total and
+    session time, progress, bookmark, entry, exit, credit, mode, questions answered and
+    correct, objectives, saved-progress size, comments, started and last updated.
+  - **SCORM question responses**: one row per interaction — question ID and text, type,
+    learner answer, correct answer, result, weighting, time taken, answered at.
+  - New tests `tests/scorm_activity_test.php`.
 - **New: YouTube engagement reports** (Engagement family), for sites running the
   YouTube Engagement Tracker (`local_youtube_tracker` 1.2.0 or later). They appear
   automatically when the tracker is installed and are hidden otherwise.

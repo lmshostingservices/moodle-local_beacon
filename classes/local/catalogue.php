@@ -115,6 +115,202 @@ class catalogue {
     }
 
     /**
+     * Best and latest SCORM score, and total time, for each learner-SCORM row.
+     *
+     * Score: the raw score of each attempt (the highest across its SCOs); "best"
+     * is the highest attempt, "latest" the highest-numbered attempt that has a
+     * score. Time: the total time each SCO recorded, added up over all attempts.
+     *
+     * @param \moodle_database $DB Database.
+     * @param \stdClass[] $recs Rows with userid and scormid.
+     * @return array Keyed "userid-scormid" => ['best' => ?float, 'latest' => ?float, 'secs' => int].
+     */
+    private static function scorm_scores_and_time(\moodle_database $DB, array $recs): array {
+        if (!$recs) {
+            return [];
+        }
+        $users = array_unique(array_map(fn($r) => (int) $r->userid, $recs));
+        $scorms = array_unique(array_map(fn($r) => (int) $r->scormid, $recs));
+        [$uin, $up] = $DB->get_in_or_equal($users, SQL_PARAMS_NAMED, 'su');
+        [$sin, $sp] = $DB->get_in_or_equal($scorms, SQL_PARAMS_NAMED, 'ss');
+        [$ein, $ep] = $DB->get_in_or_equal(
+            ['cmi.core.score.raw', 'cmi.score.raw', 'cmi.core.total_time', 'cmi.total_time'],
+            SQL_PARAMS_NAMED,
+            'se'
+        );
+        $rs = $DB->get_recordset_sql(
+            "SELECT v.id, sa.userid, sa.scormid, sa.attempt, e.element, v.value
+               FROM {scorm_attempt} sa
+               JOIN {scorm_scoes_value} v ON v.attemptid = sa.id
+               JOIN {scorm_element} e ON e.id = v.elementid
+              WHERE sa.userid $uin AND sa.scormid $sin AND e.element $ein",
+            $up + $sp + $ep
+        );
+        $scores = [];
+        $out = [];
+        foreach ($rs as $v) {
+            $key = $v->userid . '-' . $v->scormid;
+            $out[$key] = $out[$key] ?? ['best' => null, 'latest' => null, 'secs' => 0];
+            if (str_ends_with($v->element, 'total_time')) {
+                $out[$key]['secs'] += self::scorm_duration_seconds((string) $v->value);
+            } else if (is_numeric(trim((string) $v->value))) {
+                $a = (int) $v->attempt;
+                $score = (float) $v->value;
+                $scores[$key][$a] = max($scores[$key][$a] ?? $score, $score);
+            }
+        }
+        $rs->close();
+        foreach ($scores as $key => $byattempt) {
+            ksort($byattempt);
+            $out[$key]['best'] = max($byattempt);
+            $out[$key]['latest'] = end($byattempt);
+        }
+        return $out;
+    }
+
+    /**
+     * Seconds in a SCORM time value: 1.2 "HHHH:MM:SS.SS" or 2004 "P[nD]T[nH][nM][nS]".
+     *
+     * @param string $value Time value.
+     * @return int
+     */
+    public static function scorm_duration_seconds(string $value): int {
+        $value = trim($value);
+        if (preg_match('/^(\d+):(\d{1,2}):(\d{1,2}(?:\.\d+)?)$/', $value, $m)) {
+            return (int) round($m[1] * 3600 + $m[2] * 60 + $m[3]);
+        }
+        if (
+            preg_match('/^P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/', $value, $m)
+                && $value !== 'P' && $value !== 'PT'
+        ) {
+            $n = fn($i) => isset($m[$i]) && $m[$i] !== '' ? (float) $m[$i] : 0;
+            return (int) round($n(1) * 31536000 + $n(2) * 2592000 + $n(3) * 86400 + $n(4) * 3600 + $n(5) * 60 + $n(6));
+        }
+        return 0;
+    }
+
+    /**
+     * SCORM status as a coloured pill, from its rank (see the scorm_activity report).
+     *
+     * @param int $rank 0-5.
+     * @return array
+     */
+    private static function scorm_status_cell(int $rank): array {
+        $map = [5 => ['passed', 'g'], 4 => ['completed', 'g'], 3 => ['failed', 'b'], 2 => ['incomplete', 'w'],
+            1 => ['incomplete', 'w'], 0 => ['notattempted', 'n']];
+        [$token, $badge] = $map[$rank] ?? $map[0];
+        $cell = cell::status(get_string('band_scormstatus_' . $token, 'local_beacon'), $badge);
+        $cell['sort'] = (float) $rank;
+        return $cell;
+    }
+
+    /**
+     * A SCORM score, or a dash when there is none.
+     *
+     * @param float|null $score Raw score.
+     * @return array
+     */
+    private static function scorm_score_cell(?float $score): array {
+        return $score === null ? cell::number(-1, '—') : cell::number($score, format_float($score, 2, true, true));
+    }
+
+    /**
+     * Raw SCORM values for some attempts, as [attemptid][scoid][element] => value.
+     *
+     * @param int[] $attemptids Attempts.
+     * @param string|null $pattern Only elements matching this LIKE pattern.
+     * @return array
+     */
+    private static function scorm_values(array $attemptids, ?string $pattern = null): array {
+        global $DB;
+        $attemptids = array_values(array_unique($attemptids));
+        if (!$attemptids) {
+            return [];
+        }
+        [$in, $params] = $DB->get_in_or_equal($attemptids, SQL_PARAMS_NAMED, 'sv');
+        $where = "v.attemptid $in";
+        if ($pattern !== null) {
+            $where .= ' AND ' . $DB->sql_like('e.element', ':svpattern');
+            $params['svpattern'] = $pattern;
+        }
+        $out = [];
+        $rs = $DB->get_recordset_sql("SELECT v.id, v.attemptid, v.scoid, e.element, v.value
+                                        FROM {scorm_scoes_value} v
+                                        JOIN {scorm_element} e ON e.id = v.elementid
+                                       WHERE $where", $params);
+        foreach ($rs as $v) {
+            $out[$v->attemptid][$v->scoid][$v->element] = (string) $v->value;
+        }
+        $rs->close();
+        return $out;
+    }
+
+    /**
+     * The first non-empty value among some SCORM elements (2004 name first, then 1.2).
+     *
+     * @param array $values Element => value.
+     * @param string[] $names Element names to try.
+     * @return string
+     */
+    private static function scorm_first(array $values, array $names): string {
+        foreach ($names as $name) {
+            if (isset($values[$name]) && trim($values[$name]) !== '') {
+                return trim($values[$name]);
+            }
+        }
+        return '';
+    }
+
+    /**
+     * Interactions, correct interactions and objectives recorded in one attempt/SCO.
+     *
+     * @param array $values Element => value.
+     * @return int[] [interactions, correct, objectives]
+     */
+    private static function scorm_counts(array $values): array {
+        $int = [];
+        $correct = 0;
+        $obj = [];
+        foreach ($values as $el => $val) {
+            if (preg_match('/^cmi\.interactions\.(\d+)\.id$/', $el, $m)) {
+                $int[$m[1]] = true;
+            } else if (preg_match('/^cmi\.interactions\.\d+\.result$/', $el) && strtolower(trim($val)) === 'correct') {
+                $correct++;
+            } else if (preg_match('/^cmi\.objectives\.(\d+)\.id$/', $el, $m)) {
+                $obj[$m[1]] = true;
+            }
+        }
+        return [count($int), $correct, count($obj)];
+    }
+
+    /**
+     * A number from a SCORM value, or null when it isn't one.
+     *
+     * @param string $value Value.
+     * @return float|null
+     */
+    private static function scorm_num(string $value): ?float {
+        return is_numeric($value) ? (float) $value : null;
+    }
+
+    /**
+     * A SCORM vocabulary word (passed, completed, correct…) as a coloured pill.
+     *
+     * @param string $word Value as recorded.
+     * @return array
+     */
+    private static function scorm_word_cell(string $word): array {
+        $w = strtolower(trim($word));
+        if ($w === '') {
+            return cell::text('—');
+        }
+        $badge = in_array($w, ['passed', 'completed', 'correct'], true) ? 'g'
+            : (in_array($w, ['failed', 'incorrect', 'wrong'], true) ? 'b'
+            : (in_array($w, ['incomplete', 'browsed', 'unanticipated', 'neutral'], true) ? 'w' : 'n'));
+        return cell::status($w, $badge);
+    }
+
+    /**
      * Full name for a result row with every Moodle name field present, so
      * fullname() never emits "missing name fields" developer debugging.
      *
@@ -3343,6 +3539,249 @@ class catalogue {
                                cell::number((int)$r->attempts)];
                 }
                 return [$rows, count($rows)];
+            },
+        ];
+
+        $defs[] = [
+            'id' => 'scorm_activity', 'family' => 'assessment', 'icon' => 'play', 'grain' => 'scormlearner',
+            'requirestable' => 'scorm_attempt',
+            'filters' => ['category', 'course', 'group', 'trainer', 'cohort', 'scormstatus', 'daterange'],
+            'datelabel' => 'col_scormlast',
+            'columns' => [['learner', 'col_learner', 'text'], ['email', 'col_email', 'text'],
+                          ['course', 'col_course', 'text'], ['scorm', 'col_scorm', 'text'],
+                          ['status', 'col_scormstatus', 'text'], ['best', 'col_scormbest', 'number'],
+                          ['latest', 'col_scormlatest', 'number'], ['time', 'col_scormtime', 'number'],
+                          ['attempts', 'col_attempts', 'number'], ['first', 'col_scormfirst', 'date'],
+                          ['last', 'col_scormlast', 'date']],
+            'run' => function ($DB, $q, $limit) {
+                // One row per learner per SCORM activity, from Moodle's raw SCORM
+                // tracking data (4.3+ schema: scorm_attempt, scorm_scoes_value,
+                // scorm_element). Works for SCORM 1.2 and 2004 packages.
+                //
+                // Status per attempt: a success status (passed/failed) beats a
+                // completion status, so a 2004 attempt that is "completed" but
+                // "failed" counts as failed. Across attempts the best one wins:
+                // passed > completed > failed > incomplete > not attempted.
+                [$fw, $fp] = $q->where(['cohort' => 'l.userid', 'group' => 'l.userid', 'studentemail' => 'u.email',
+                    'course' => 's.course', 'category' => 's.course',
+                    'trainer' => ['user' => 'l.userid', 'course' => 's.course'],
+                    'scormstatus' => 'l.statusrank',
+                    'daterange' => ['col' => 'l.lastseen', 'label' => 'col_scormlast']]);
+                $val = $DB->sql_compare_text('v.value', 20);
+                $statusels = "'cmi.core.lesson_status', 'cmi.completion_status', 'cmi.success_status'";
+                $perattempt = "SELECT sa.id, sa.userid, sa.scormid,
+                                      MAX(CASE WHEN e.element IN ($statusels) THEN
+                                              CASE $val WHEN 'passed' THEN 50 WHEN 'failed' THEN 40
+                                                        WHEN 'completed' THEN 30 WHEN 'incomplete' THEN 20
+                                                        WHEN 'browsed' THEN 10 ELSE 0 END
+                                          ELSE 0 END) AS r,
+                                      MIN(v.timemodified) AS firstseen, MAX(v.timemodified) AS lastseen
+                                 FROM {scorm_attempt} sa
+                            LEFT JOIN {scorm_scoes_value} v ON v.attemptid = sa.id
+                            LEFT JOIN {scorm_element} e ON e.id = v.elementid
+                             GROUP BY sa.id, sa.userid, sa.scormid";
+                $perlearner = "SELECT a.userid, a.scormid, COUNT(1) AS attempts,
+                                      MAX(CASE a.r WHEN 50 THEN 5 WHEN 30 THEN 4 WHEN 40 THEN 3 WHEN 20 THEN 2
+                                                   WHEN 10 THEN 1 ELSE 0 END) AS statusrank,
+                                      COALESCE(MIN(a.firstseen), 0) AS firstseen, COALESCE(MAX(a.lastseen), 0) AS lastseen
+                                 FROM ($perattempt) a
+                             GROUP BY a.userid, a.scormid";
+                $scormmodule = (int) $DB->get_field('modules', 'id', ['name' => 'scorm']);
+                $body = "FROM ($perlearner) l
+                         JOIN {scorm} s ON s.id = l.scormid
+                         JOIN {course} c ON c.id = s.course
+                         JOIN {user} u ON u.id = l.userid AND u.deleted = 0
+                         JOIN {course_modules} cm ON cm.instance = s.id AND cm.module = :scormmod
+                              AND cm.deletioninprogress = 0
+                        WHERE 1 = 1 $fw";
+                $fp['scormmod'] = $scormmodule;
+                $sql = "SELECT " . $DB->sql_concat('l.userid', "'-'", 'l.scormid') . " AS id,
+                               l.userid, l.scormid, l.attempts, l.statusrank, l.firstseen, l.lastseen,
+                               u.firstname, u.lastname, u.firstnamephonetic, u.lastnamephonetic, u.middlename,
+                               u.alternatename, u.email, c.id AS courseid, c.fullname AS course, s.name AS scorm,
+                               cm.id AS cmid
+                        $body
+                      ORDER BY l.lastseen DESC, u.lastname, u.firstname, s.name";
+                $recs = $DB->get_records_sql($sql, $fp, 0, $limit);
+                $detail = self::scorm_scores_and_time($DB, $recs);
+                $rows = [];
+                foreach ($recs as $r) {
+                    $d = $detail[$r->userid . '-' . $r->scormid] ?? ['best' => null, 'latest' => null, 'secs' => 0];
+                    $profile = (new \moodle_url('/user/view.php', ['id' => (int) $r->userid, 'course' => (int) $r->courseid]))
+                        ->out(false);
+                    $report = (new \moodle_url('/mod/scorm/report.php', ['id' => (int) $r->cmid]))->out(false);
+                    $rows[] = [cell::text(self::fullname_of($r), $profile), cell::text($r->email),
+                               cell::text(format_string($r->course)),
+                               cell::text(format_string($r->scorm), $report),
+                               self::scorm_status_cell((int) $r->statusrank),
+                               self::scorm_score_cell($d['best']), self::scorm_score_cell($d['latest']),
+                               cell::number($d['secs'], $d['secs'] > 0 ? format_time($d['secs']) : '—'),
+                               cell::number((int) $r->attempts),
+                               cell::when((int) $r->firstseen), cell::when((int) $r->lastseen)];
+                }
+                return [$rows, (int) $DB->count_records_sql("SELECT COUNT(1) $body", $fp)];
+            },
+        ];
+
+        $defs[] = [
+            'id' => 'scorm_attempt_detail', 'family' => 'assessment', 'icon' => 'play', 'grain' => 'scormattempt',
+            'requirestable' => 'scorm_attempt',
+            'filters' => ['category', 'course', 'group', 'trainer', 'cohort', 'daterange'],
+            'datelabel' => 'col_scormupdated',
+            'columns' => [['learner', 'col_learner', 'text'], ['email', 'col_email', 'text'],
+                          ['course', 'col_course', 'text'], ['scorm', 'col_scorm', 'text'],
+                          ['sco', 'col_scormsco', 'text'], ['attempt', 'col_scormattempt', 'number'],
+                          ['completion', 'col_scormcompletion', 'text'], ['success', 'col_scormsuccess', 'text'],
+                          ['raw', 'col_scormraw', 'number'], ['min', 'col_scormmin', 'number'],
+                          ['max', 'col_scormmax', 'number'], ['scaled', 'col_scormscaled', 'number'],
+                          ['total', 'col_scormtime', 'number'], ['session', 'col_scormsession', 'number'],
+                          ['progress', 'col_scormprogress', 'number'], ['location', 'col_scormlocation', 'text'],
+                          ['entry', 'col_scormentry', 'text'], ['exit', 'col_scormexit', 'text'],
+                          ['credit', 'col_scormcredit', 'text'], ['mode', 'col_scormmode', 'text'],
+                          ['interactions', 'col_scorminteractions', 'number'],
+                          ['correct', 'col_scormcorrect', 'number'], ['objectives', 'col_scormobjectives', 'number'],
+                          ['suspend', 'col_scormsuspend', 'number'], ['comments', 'col_scormcomments', 'text'],
+                          ['started', 'col_scormstarted', 'date'], ['updated', 'col_scormupdated', 'date']],
+            'run' => function ($DB, $q, $limit) {
+                // One row per learner, per SCORM, per attempt, per SCO (lesson inside
+                // the package), with every standard SCORM 1.2 / 2004 data model value
+                // the package recorded.
+                [$fw, $fp] = $q->where(['cohort' => 'sa.userid', 'group' => 'sa.userid', 'studentemail' => 'u.email',
+                    'course' => 's.course', 'category' => 's.course',
+                    'trainer' => ['user' => 'sa.userid', 'course' => 's.course'],
+                    'daterange' => ['col' => 'k.lastseen', 'label' => 'col_scormupdated']]);
+                $body = "FROM (SELECT v.attemptid, v.scoid, MAX(v.timemodified) AS lastseen
+                                 FROM {scorm_scoes_value} v
+                             GROUP BY v.attemptid, v.scoid) k
+                         JOIN {scorm_attempt} sa ON sa.id = k.attemptid
+                         JOIN {scorm} s ON s.id = sa.scormid
+                         JOIN {scorm_scoes} sc ON sc.id = k.scoid
+                         JOIN {course} c ON c.id = s.course
+                         JOIN {user} u ON u.id = sa.userid AND u.deleted = 0
+                         JOIN {course_modules} cm ON cm.instance = s.id AND cm.module = :scormmod
+                              AND cm.deletioninprogress = 0
+                        WHERE 1 = 1 $fw";
+                $fp['scormmod'] = (int) $DB->get_field('modules', 'id', ['name' => 'scorm']);
+                $sql = "SELECT " . $DB->sql_concat('k.attemptid', "'-'", 'k.scoid') . " AS id,
+                               k.attemptid, k.scoid, k.lastseen, sa.userid, sa.attempt, u.firstname, u.lastname,
+                               u.firstnamephonetic, u.lastnamephonetic, u.middlename, u.alternatename, u.email,
+                               c.id AS courseid, c.fullname AS course, s.name AS scorm, sc.title AS sco, cm.id AS cmid
+                        $body
+                      ORDER BY k.lastseen DESC, u.lastname, u.firstname, s.name, sa.attempt";
+                $recs = $DB->get_records_sql($sql, $fp, 0, $limit);
+                $vals = self::scorm_values(array_map(fn($r) => (int) $r->attemptid, $recs));
+                $rows = [];
+                foreach ($recs as $r) {
+                    $v = $vals[$r->attemptid][$r->scoid] ?? [];
+                    $pick = fn(string ...$names) => self::scorm_first($v, $names);
+                    $completion = $pick('cmi.completion_status', 'cmi.core.lesson_status');
+                    $success = $pick('cmi.success_status');
+                    if ($success === '' && in_array($completion, ['passed', 'failed'], true)) {
+                        $success = $completion;
+                    }
+                    $total = self::scorm_duration_seconds($pick('cmi.total_time', 'cmi.core.total_time'));
+                    $session = self::scorm_duration_seconds($pick('cmi.session_time', 'cmi.core.session_time'));
+                    [$nint, $ncorrect, $nobj] = self::scorm_counts($v);
+                    $started = (int) $pick('x.start.time');
+                    $comments = $pick('cmi.comments');
+                    foreach ($v as $el => $text) {
+                        if (preg_match('/^cmi\.comments_from_learner\.\d+\.comment$/', $el)) {
+                            $comments .= ($comments === '' ? '' : ' | ') . $text;
+                        }
+                    }
+                    $suspend = \core_text::strlen($pick('cmi.suspend_data', 'cmi.core.suspend_data'));
+                    $profile = (new \moodle_url('/user/view.php', ['id' => (int) $r->userid, 'course' => (int) $r->courseid]))
+                        ->out(false);
+                    $report = (new \moodle_url('/mod/scorm/report.php', ['id' => (int) $r->cmid]))->out(false);
+                    $rows[] = [cell::text(self::fullname_of($r), $profile), cell::text($r->email),
+                        cell::text(format_string($r->course)), cell::text(format_string($r->scorm), $report),
+                        cell::text(format_string($r->sco)), cell::number((int) $r->attempt),
+                        self::scorm_word_cell($completion), self::scorm_word_cell($success),
+                        self::scorm_score_cell(self::scorm_num($pick('cmi.score.raw', 'cmi.core.score.raw'))),
+                        self::scorm_score_cell(self::scorm_num($pick('cmi.score.min', 'cmi.core.score.min'))),
+                        self::scorm_score_cell(self::scorm_num($pick('cmi.score.max', 'cmi.core.score.max'))),
+                        self::scorm_score_cell(self::scorm_num($pick('cmi.score.scaled'))),
+                        cell::number($total, $total > 0 ? format_time($total) : '—'),
+                        cell::number($session, $session > 0 ? format_time($session) : '—'),
+                        self::scorm_score_cell(self::scorm_num($pick('cmi.progress_measure'))),
+                        cell::text(shorten_text($pick('cmi.location', 'cmi.core.lesson_location'), 60)),
+                        cell::text($pick('cmi.entry', 'cmi.core.entry')), cell::text($pick('cmi.exit', 'cmi.core.exit')),
+                        cell::text($pick('cmi.credit', 'cmi.core.credit')), cell::text($pick('cmi.mode', 'cmi.core.lesson_mode')),
+                        cell::number($nint), cell::number($ncorrect), cell::number($nobj), cell::number($suspend),
+                        cell::text(shorten_text($comments, 200)),
+                        $started > 0 ? cell::when($started) : cell::when(0), cell::when((int) $r->lastseen)];
+                }
+                return [$rows, (int) $DB->count_records_sql("SELECT COUNT(1) $body", $fp)];
+            },
+        ];
+
+        $defs[] = [
+            'id' => 'scorm_interactions', 'family' => 'assessment', 'icon' => 'play', 'grain' => 'scorminteraction',
+            'requirestable' => 'scorm_attempt',
+            'filters' => ['category', 'course', 'group', 'trainer', 'cohort', 'daterange'],
+            'datelabel' => 'col_scormupdated',
+            'columns' => [['learner', 'col_learner', 'text'], ['email', 'col_email', 'text'],
+                          ['course', 'col_course', 'text'], ['scorm', 'col_scorm', 'text'],
+                          ['sco', 'col_scormsco', 'text'], ['attempt', 'col_scormattempt', 'number'],
+                          ['qid', 'col_scormqid', 'text'], ['description', 'col_scormqdesc', 'text'],
+                          ['type', 'col_scormqtype', 'text'], ['response', 'col_scormqresponse', 'text'],
+                          ['correctresp', 'col_scormqcorrect', 'text'], ['result', 'col_scormqresult', 'text'],
+                          ['weighting', 'col_scormqweighting', 'number'], ['latency', 'col_scormqlatency', 'number'],
+                          ['when', 'col_scormqwhen', 'text'], ['updated', 'col_scormupdated', 'date']],
+            'run' => function ($DB, $q, $limit) {
+                // One row per question response (cmi.interactions.n) the package
+                // recorded, per attempt and SCO.
+                [$fw, $fp] = $q->where(['cohort' => 'sa.userid', 'group' => 'sa.userid', 'studentemail' => 'u.email',
+                    'course' => 's.course', 'category' => 's.course',
+                    'trainer' => ['user' => 'sa.userid', 'course' => 's.course'],
+                    'daterange' => ['col' => 'v.timemodified', 'label' => 'col_scormupdated']]);
+                $like = $DB->sql_like('e.element', ':idpattern');
+                $body = "FROM {scorm_scoes_value} v
+                         JOIN {scorm_element} e ON e.id = v.elementid
+                         JOIN {scorm_attempt} sa ON sa.id = v.attemptid
+                         JOIN {scorm} s ON s.id = sa.scormid
+                         JOIN {scorm_scoes} sc ON sc.id = v.scoid
+                         JOIN {course} c ON c.id = s.course
+                         JOIN {user} u ON u.id = sa.userid AND u.deleted = 0
+                         JOIN {course_modules} cm ON cm.instance = s.id AND cm.module = :scormmod
+                              AND cm.deletioninprogress = 0
+                        WHERE $like $fw";
+                $fp['scormmod'] = (int) $DB->get_field('modules', 'id', ['name' => 'scorm']);
+                $fp['idpattern'] = 'cmi.interactions.%.id';
+                $sql = "SELECT v.id, v.attemptid, v.scoid, e.element, v.timemodified, sa.userid, sa.attempt,
+                               u.firstname, u.lastname, u.firstnamephonetic, u.lastnamephonetic, u.middlename,
+                               u.alternatename, u.email, c.id AS courseid, c.fullname AS course, s.name AS scorm,
+                               sc.title AS sco, cm.id AS cmid
+                        $body
+                      ORDER BY v.timemodified DESC, u.lastname, u.firstname, s.name, sa.attempt, v.id";
+                $recs = $DB->get_records_sql($sql, $fp, 0, $limit);
+                $vals = self::scorm_values(array_map(fn($r) => (int) $r->attemptid, $recs), 'cmi.interactions.%');
+                $rows = [];
+                foreach ($recs as $r) {
+                    if (!preg_match('/^cmi\.interactions\.(\d+)\.id$/', $r->element, $m)) {
+                        continue;
+                    }
+                    $n = 'cmi.interactions.' . $m[1] . '.';
+                    $v = $vals[$r->attemptid][$r->scoid] ?? [];
+                    $pick = fn(string ...$names) => self::scorm_first($v, array_map(fn($x) => $n . $x, $names));
+                    $latency = self::scorm_duration_seconds($pick('latency'));
+                    $profile = (new \moodle_url('/user/view.php', ['id' => (int) $r->userid, 'course' => (int) $r->courseid]))
+                        ->out(false);
+                    $report = (new \moodle_url('/mod/scorm/report.php', ['id' => (int) $r->cmid]))->out(false);
+                    $result = $pick('result');
+                    $rows[] = [cell::text(self::fullname_of($r), $profile), cell::text($r->email),
+                        cell::text(format_string($r->course)), cell::text(format_string($r->scorm), $report),
+                        cell::text(format_string($r->sco)), cell::number((int) $r->attempt),
+                        cell::text($pick('id')), cell::text(shorten_text($pick('description'), 200)),
+                        cell::text($pick('type')),
+                        cell::text(shorten_text($pick('learner_response', 'student_response'), 200)),
+                        cell::text(shorten_text($pick('correct_responses.0.pattern'), 200)),
+                        $result === '' ? cell::text('') : self::scorm_word_cell($result),
+                        self::scorm_score_cell(self::scorm_num($pick('weighting'))),
+                        cell::number($latency, $latency > 0 ? format_time($latency) : '—'),
+                        cell::text($pick('timestamp', 'time')), cell::when((int) $r->timemodified)];
+                }
+                return [$rows, (int) $DB->count_records_sql("SELECT COUNT(1) $body", $fp)];
             },
         ];
 

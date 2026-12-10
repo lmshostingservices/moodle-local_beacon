@@ -666,7 +666,7 @@ class detail implements renderable, templatable {
         'gradeband' => 'f_gradeband', 'progressband' => 'f_progressband', 'coursetotal' => 'f_coursetotal',
         'unitresult' => 'f_unitresult', 'recertstatus' => 'f_recertstatus',
         'credlyissue' => 'f_credlyissue', 'credlystate' => 'f_credlystate',
-        'ytwatched' => 'f_ytwatched',
+        'ytwatched' => 'f_ytwatched', 'scormstatus' => 'f_scormstatus',
     ];
 
     /** The string-key suffix (under filter_) each type displays as. */
@@ -679,7 +679,7 @@ class detail implements renderable, templatable {
         'gradeband' => 'gradeband', 'progressband' => 'progressband', 'coursetotal' => 'coursetotal',
         'unitresult' => 'unitresult', 'recertstatus' => 'recertstatus',
         'credlyissue' => 'credlyissue', 'credlystate' => 'credlystate',
-        'ytwatched' => 'ytwatched',
+        'ytwatched' => 'ytwatched', 'scormstatus' => 'scormstatus',
     ];
 
     /**
