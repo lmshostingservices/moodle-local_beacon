@@ -37,7 +37,7 @@ namespace local_beacon\local;
  *   entity multi-selects  cohort · group · course · category · role · auth · enrolmethod
  *   date range            daterange (with one-click presets)
  *   single-column bands   idle · certstatus · policystatus · proficiency · contextlevel · coursetotal · unitresult · recertstatus
- *                         credlyissue · credlystate
+ *                         credlyissue · credlystate · ytwatched
  */
 class filterset {
     /** @var \context The report context. */
@@ -85,6 +85,7 @@ class filterset {
         'recertstatus' => ['overdue', 'duesoon', 'current', 'new'],
         'credlyissue'  => ['issued', 'pending', 'processing', 'failed', 'cancelled'],
         'credlystate'  => ['pending', 'accepted', 'rejected', 'revoked'],
+        'ytwatched'    => ['most', 'some', 'little'],
     ];
 
     /** Preset tokens for the date-range filter. */
@@ -922,6 +923,17 @@ class filterset {
                     $p = 'bcf' . ($this->seq++);
                     $or[] = "$col = :$p";
                     $params[$p] = $t;
+                    break;
+                case 'ytwatched':
+                    // Column $col is how much of a video was watched, 0-100.
+                    if ($t === 'most') {
+                        $or[] = "$col >= 90";
+                    } else if ($t === 'some') {
+                        $or[] = "($col >= 50 AND $col < 90)";
+                    } else {
+                        // Little: under half.
+                        $or[] = "$col < 50";
+                    }
                     break;
                 case 'progressband':
                     // Column $col is a 0–100 progress expression; thresholds are constants.
