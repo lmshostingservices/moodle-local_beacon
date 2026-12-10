@@ -65,6 +65,56 @@ class catalogue {
     }
 
     /**
+     * The page a YouTube video was watched on: the activity, linked, or the course page.
+     *
+     * @param int $courseid Course.
+     * @param int $cmid Activity, or 0 for the course page.
+     * @return array
+     */
+    private static function youtube_page_cell(int $courseid, int $cmid): array {
+        if ($cmid > 0) {
+            try {
+                $cm = get_fast_modinfo($courseid)->cms[$cmid] ?? null;
+            } catch (\moodle_exception $e) {
+                $cm = null;
+            }
+            if ($cm) {
+                return cell::text($cm->get_formatted_name(), $cm->url ? $cm->url->out(false) : null);
+            }
+        }
+        return cell::text(
+            get_string('ytcoursepage', 'local_beacon'),
+            (new \moodle_url('/course/view.php', ['id' => $courseid]))->out(false)
+        );
+    }
+
+    /**
+     * A YouTube video: its title (or ID when no title was recorded), linked to YouTube.
+     *
+     * @param string $videoid YouTube video ID.
+     * @param string $title Title.
+     * @return array
+     */
+    private static function youtube_video_cell(string $videoid, string $title): array {
+        $url = preg_match('/^[A-Za-z0-9_-]{11}$/', $videoid)
+            ? (new \moodle_url('https://www.youtube.com/watch', ['v' => $videoid]))->out(false) : null;
+        return cell::text($title !== '' ? format_string($title) : $videoid, $url);
+    }
+
+    /**
+     * How much of a video was watched, as a percentage coloured by band.
+     *
+     * @param int $pct 0-100.
+     * @return array
+     */
+    private static function youtube_watched_cell(int $pct): array {
+        $cell = cell::status($pct . '%', $pct >= 90 ? 'g' : ($pct >= 50 ? 'w' : 'b'));
+        $cell['sort'] = (float) $pct;
+        $cell['numeric'] = true;
+        return $cell;
+    }
+
+    /**
      * Full name for a result row with every Moodle name field present, so
      * fullname() never emits "missing name fields" developer debugging.
      *
@@ -2643,6 +2693,108 @@ class catalogue {
                                $link];
                 }
                 return [$rows, (int) $DB->count_records_sql("SELECT COUNT(*) $body", $fp)];
+            },
+        ];
+
+        $defs[] = [
+            'id' => 'youtube_engagement', 'family' => 'engagement', 'icon' => 'play', 'grain' => 'videoview',
+            'requirestable' => 'local_youtube_tracker_views',
+            'filters' => ['category', 'course', 'group', 'trainer', 'cohort', 'ytwatched', 'daterange'],
+            'datelabel' => 'col_ytlastwatched',
+            'columns' => [['learner', 'col_learner', 'text'], ['email', 'col_email', 'text'],
+                          ['course', 'col_course', 'text'], ['activity', 'col_ytpage', 'text'],
+                          ['video', 'col_ytvideo', 'text'], ['watched', 'col_ytwatched', 'number'],
+                          ['minutes', 'col_ytminutes', 'number'], ['sessions', 'col_ytsessions', 'number'],
+                          ['first', 'col_ytfirstwatched', 'date'], ['last', 'col_ytlastwatched', 'date']],
+            'run' => function ($DB, $q, $limit) {
+                // One row per learner, per page, per YouTube video, recorded by the
+                // YouTube Engagement Tracker (local_youtube_tracker 1.2.0+). "Watched"
+                // is how much of the video has actually been played at least once;
+                // skipped parts do not count.
+                [$fw, $fp] = $q->where(['cohort' => 'v.userid', 'group' => 'v.userid', 'studentemail' => 'u.email',
+                    'course' => 'v.courseid', 'category' => 'v.courseid',
+                    'trainer' => ['user' => 'v.userid', 'course' => 'v.courseid'],
+                    'ytwatched' => 'v.percentwatched',
+                    'daterange' => ['col' => 'v.timemodified', 'label' => 'col_ytlastwatched']]);
+                $body = "FROM {local_youtube_tracker_views} v
+                          JOIN {user} u ON u.id = v.userid AND u.deleted = 0
+                          JOIN {course} c ON c.id = v.courseid
+                         WHERE v.courseid > 0 $fw";
+                $sql = "SELECT v.id, v.userid, v.courseid, v.cmid, u.firstname, u.lastname, u.firstnamephonetic,
+                               u.lastnamephonetic, u.middlename, u.alternatename, u.email, c.fullname AS course,
+                               v.videoid, v.title, v.percentwatched, v.watchedseconds, v.sessions,
+                               v.timecreated, v.timemodified
+                        $body
+                      ORDER BY v.timemodified DESC, u.lastname, u.firstname, v.id";
+                $recs = $DB->get_records_sql($sql, $fp, 0, $limit);
+                $rows = [];
+                foreach ($recs as $r) {
+                    $profile = (new \moodle_url('/user/view.php', ['id' => (int) $r->userid, 'course' => (int) $r->courseid]))
+                        ->out(false);
+                    $mins = $r->watchedseconds / 60;
+                    $rows[] = [cell::text(self::fullname_of($r), $profile), cell::text($r->email),
+                               cell::text(format_string($r->course)),
+                               self::youtube_page_cell((int) $r->courseid, (int) $r->cmid),
+                               self::youtube_video_cell((string) $r->videoid, (string) $r->title),
+                               self::youtube_watched_cell((int) $r->percentwatched),
+                               cell::number(round($mins, 1), format_float($mins, 1, true, true)),
+                               cell::number((int) $r->sessions),
+                               cell::when((int) $r->timecreated), cell::when((int) $r->timemodified)];
+                }
+                return [$rows, (int) $DB->count_records_sql("SELECT COUNT(*) $body", $fp)];
+            },
+        ];
+
+        $defs[] = [
+            'id' => 'youtube_videos', 'family' => 'engagement', 'icon' => 'play', 'grain' => 'videocourse',
+            'requirestable' => 'local_youtube_tracker_views',
+            'filters' => ['category', 'course', 'group', 'trainer', 'cohort', 'daterange'],
+            'datelabel' => 'col_ytlastwatched',
+            'columns' => [['video', 'col_ytvideo', 'text'], ['course', 'col_course', 'text'],
+                          ['viewers', 'col_ytviewers', 'number'], ['complete', 'col_ytcomplete', 'number'],
+                          ['avg', 'col_ytavgwatched', 'number'], ['minutes', 'col_ytminutes', 'number'],
+                          ['last', 'col_ytlastwatched', 'date']],
+            'run' => function ($DB, $q, $limit) {
+                // One row per YouTube video per course: how many learners watched it,
+                // how many watched at least 90% of it, and the average watched. A
+                // learner who watched the same video on two pages of a course counts
+                // once, with their best "watched" figure and their total minutes.
+                [$fw, $fp] = $q->where(['cohort' => 'v.userid', 'group' => 'v.userid', 'studentemail' => 'u.email',
+                    'course' => 'v.courseid', 'category' => 'v.courseid',
+                    'trainer' => ['user' => 'v.userid', 'course' => 'v.courseid'],
+                    'daterange' => ['col' => 'v.timemodified', 'label' => 'col_ytlastwatched']]);
+                $perlearner = "SELECT v.videoid, v.courseid, v.userid, MAX(v.percentwatched) AS pct,
+                                      SUM(v.watchedseconds) AS secs, MAX(v.timemodified) AS lastseen,
+                                      MAX(COALESCE(v.title, '')) AS title
+                                 FROM {local_youtube_tracker_views} v
+                                 JOIN {user} u ON u.id = v.userid AND u.deleted = 0
+                                WHERE v.courseid > 0 $fw
+                             GROUP BY v.videoid, v.courseid, v.userid";
+                $body = "FROM ($perlearner) l
+                         JOIN {course} c ON c.id = l.courseid";
+                $sql = "SELECT " . $DB->sql_concat('l.videoid', "'-'", 'l.courseid') . " AS id,
+                               l.videoid, l.courseid, c.fullname AS course, MAX(l.title) AS title,
+                               COUNT(1) AS viewers, SUM(CASE WHEN l.pct >= 90 THEN 1 ELSE 0 END) AS complete,
+                               AVG(l.pct) AS avgpct, SUM(l.secs) AS secs, MAX(l.lastseen) AS lastseen
+                        $body
+                      GROUP BY l.videoid, l.courseid, c.fullname
+                      ORDER BY COUNT(1) DESC, c.fullname, l.videoid";
+                $recs = $DB->get_records_sql($sql, $fp, 0, $limit);
+                $rows = [];
+                foreach ($recs as $r) {
+                    $mins = $r->secs / 60;
+                    $rows[] = [self::youtube_video_cell((string) $r->videoid, (string) $r->title),
+                               cell::text(format_string($r->course)),
+                               cell::number((int) $r->viewers), cell::number((int) $r->complete),
+                               self::youtube_watched_cell((int) round((float) $r->avgpct)),
+                               cell::number(round($mins, 1), format_float($mins, 1, true, true)),
+                               cell::when((int) $r->lastseen)];
+                }
+                $total = (int) $DB->count_records_sql(
+                    "SELECT COUNT(1) FROM (SELECT l.videoid, l.courseid $body GROUP BY l.videoid, l.courseid) t",
+                    $fp
+                );
+                return [$rows, $total];
             },
         ];
 

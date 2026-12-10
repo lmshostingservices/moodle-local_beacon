@@ -2,6 +2,20 @@
 
 All notable changes to the Beacon (local_beacon) plugin are documented here.
 
+## [v2.20.0] - 2026-12-10
+- **New: YouTube engagement reports** (Engagement family), for sites running the
+  YouTube Engagement Tracker (`local_youtube_tracker` 1.2.0 or later). They appear
+  automatically when the tracker is installed and are hidden otherwise.
+  - **YouTube engagement**: one row per learner per video per page — the page (activity
+    or course page), the video (linked to YouTube), how much of it they actually played
+    (skipping does not count), minutes, number of views, first and last watched.
+    New **Watched** filter: 90% or more / half or more / under half.
+  - **YouTube videos**: one row per video per course — viewers, how many watched 90% or
+    more, average watched, total minutes, last watched.
+  - Both have the usual course, category, group, teacher, cohort and date filters, and
+    CSV/PDF export.
+  - New tests `tests/youtube_engagement_test.php`.
+
 ## [v2.19.1] - 2026-12-09
 - **Fix: Grade type None assignments stuck in the Marking Queue.** Assignments whose
   Grade type is None (`assign.grade = 0`), such as self-assessment checklists and other
