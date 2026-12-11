@@ -428,5 +428,20 @@ function xmldb_local_beacon_upgrade(int $oldversion): bool {
         upgrade_plugin_savepoint(true, 2026120300, 'local', 'beacon');
     }
 
+    if ($oldversion < 2026121100) {
+        // Version 2.20.1: switch on the SCORM and YouTube reports added in 2.20.0 on
+        // sites that saved their own report list (2.20.0 left them unticked there).
+        // The YouTube reports only show on sites with the YouTube Engagement Tracker.
+        \local_beacon\local\config::switch_on_reports([
+            'scorm_activity',
+            'scorm_attempt_detail',
+            'scorm_interactions',
+            'youtube_engagement',
+            'youtube_videos',
+        ]);
+        \cache::make('local_beacon', 'reports')->purge();
+        upgrade_plugin_savepoint(true, 2026121100, 'local', 'beacon');
+    }
+
     return true;
 }

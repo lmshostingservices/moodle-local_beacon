@@ -48,6 +48,30 @@ class config {
     }
 
     /**
+     * Switch on newly released reports on a site that has saved its own report list.
+     *
+     * A site that never saved "Choose what shows" uses the catalogue defaults, so new
+     * reports already appear there and nothing is written. A site whose saved list is
+     * empty has chosen to show no reports, and is left alone too.
+     *
+     * @param string[] $ids Report ids to add to the saved list.
+     * @return void
+     */
+    public static function switch_on_reports(array $ids): void {
+        $cur = get_config('local_beacon', 'enabledreports');
+        if ($cur === false || $cur === null || $cur === '') {
+            return;
+        }
+        $list = array_values(array_filter(array_map('trim', explode(',', $cur))));
+        foreach ($ids as $id) {
+            if (!in_array($id, $list, true)) {
+                $list[] = $id;
+            }
+        }
+        set_config('enabledreports', implode(',', $list), 'local_beacon');
+    }
+
+    /**
      * Enabled stat cards, in catalogue order, available on this site.
      *
      * @return metric[]
