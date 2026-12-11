@@ -2,6 +2,15 @@
 
 All notable changes to the Beacon (local_beacon) plugin are documented here.
 
+## [v2.20.1] - 2026-12-11
+- **Fixed: the new SCORM and YouTube reports were missing from the Reports list after
+  upgrading to 2.20.0** on sites that had saved their own choice under "Choose what shows".
+  The upgrade now ticks SCORM activity, SCORM attempt detail, SCORM question responses,
+  YouTube engagement and YouTube videos on those sites (the YouTube reports still only
+  appear when the YouTube Engagement Tracker is installed). Fresh installs and sites that
+  never changed "Choose what shows" were not affected. Nothing to do: update the plugin.
+- New test `tests/switch_on_reports_test.php`.
+
 ## [v2.20.0] - 2026-12-10
 - **New: SCORM reports from the packages' own tracking data** (Assessment family). Teachers
   see only the courses they teach; admins see everything.
