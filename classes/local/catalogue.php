@@ -101,6 +101,103 @@ class catalogue {
         return cell::text($title !== '' ? format_string($title) : $videoid, $url);
     }
 
+    /** @var string[] BigBlueButton engagement counters (as BigBlueButton names them) => our names. */
+    private const BBB_METRICS = [
+        'talk_time' => 'talktime', 'talks' => 'talks', 'chats' => 'chats', 'raisehand' => 'raisehand',
+        'poll_votes' => 'pollvotes', 'emojis' => 'emojis', 'webcam_time' => 'webcamtime',
+        'screen_share_time' => 'screensharetime',
+    ];
+
+    /**
+     * Read one BigBlueButton "Summary" log row (one person in one class).
+     *
+     * mod_bigbluebuttonbn stores what the BigBlueButton server sent after the class
+     * as JSON in bigbluebuttonbn_logs.meta: {"recordid": "<sha1>-<start ms>",
+     * "data": {"moderator", "joins", "leaves", "duration", "engagement": {...}}}.
+     * Older servers send fewer counters; anything missing is null, never guessed.
+     *
+     * @param string|null $meta The log row's meta JSON.
+     * @return array{start:?int, moderator:bool, firstjoin:?int, lastleave:?int, joins:int, duration:?int}
+     *               plus one key per BBB_METRICS value.
+     */
+    public static function bbb_summary(?string $meta): array {
+        $decoded = json_decode((string) $meta, true);
+        $decoded = is_array($decoded) ? $decoded : [];
+        $data = is_array($decoded['data'] ?? null) ? $decoded['data'] : [];
+        $eng = is_array($data['engagement'] ?? null) ? $data['engagement'] : [];
+        $times = function ($list): array {
+            $out = [];
+            foreach ((array) $list as $v) {
+                // Only real ISO-8601 times: strtotime() also accepts words like "now".
+                if (is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/', $v) && ($t = strtotime($v)) !== false) {
+                    $out[] = $t;
+                }
+            }
+            return $out;
+        };
+        $joins = $times($data['joins'] ?? []);
+        $leaves = $times($data['leaves'] ?? []);
+        // The class start is the millisecond time at the end of the recordid.
+        $start = null;
+        $recordid = is_string($decoded['recordid'] ?? null) ? $decoded['recordid'] : '';
+        $pos = strrpos($recordid, '-');
+        $ms = $pos === false ? '' : substr($recordid, $pos + 1);
+        if (strlen($ms) >= 10 && ctype_digit($ms)) {
+            $start = (int) substr($ms, 0, strlen($ms) - 3);
+        }
+        $out = [
+            'start' => $start,
+            'moderator' => !empty($data['moderator']),
+            'firstjoin' => $joins ? min($joins) : null,
+            'lastleave' => $leaves ? max($leaves) : null,
+            'joins' => count($joins),
+            'duration' => isset($data['duration']) && is_numeric($data['duration']) ? (int) $data['duration'] : null,
+        ];
+        foreach (self::BBB_METRICS as $src => $key) {
+            $out[$key] = isset($eng[$src]) && is_numeric($eng[$src]) ? (int) $eng[$src] : null;
+        }
+        return $out;
+    }
+
+    /**
+     * A length of time in seconds, or a dash when BigBlueButton did not send it.
+     *
+     * @param int|null $secs Seconds.
+     * @return array
+     */
+    private static function bbb_secs_cell(?int $secs): array {
+        if ($secs === null) {
+            return cell::number(-1, '—');
+        }
+        return cell::number($secs, $secs > 0 ? format_time($secs) : '0');
+    }
+
+    /**
+     * A date and time (class start) or a time of day (joined, left), sorted by the raw time.
+     *
+     * @param int|null $ts Unix time.
+     * @param string $format langconfig format string key.
+     * @param string|null $url Optional link.
+     * @return array
+     */
+    private static function bbb_time_cell(?int $ts, string $format, ?string $url = null): array {
+        $cell = cell::when($ts, $url);
+        if (!empty($ts)) {
+            $cell['v'] = userdate($ts, get_string($format, 'langconfig'));
+        }
+        return $cell;
+    }
+
+    /**
+     * A BigBlueButton counter, or a dash when the server did not send it.
+     *
+     * @param int|null $n Count.
+     * @return array
+     */
+    private static function bbb_count_cell(?int $n): array {
+        return $n === null ? cell::number(-1, '—') : cell::number($n);
+    }
+
     /**
      * How much of a video was watched, as a percentage coloured by band.
      *
@@ -2991,6 +3088,92 @@ class catalogue {
                     $fp
                 );
                 return [$rows, $total];
+            },
+        ];
+
+        $defs[] = [
+            'id' => 'bbb_engagement', 'family' => 'engagement', 'icon' => 'play', 'grain' => 'bbbattendee',
+            'requirestable' => 'bigbluebuttonbn_logs',
+            'filters' => ['category', 'course', 'group', 'trainer', 'cohort', 'daterange'],
+            'datelabel' => 'col_bbbclass',
+            'columns' => [['learner', 'col_learner', 'text'], ['email', 'col_email', 'text'],
+                          ['course', 'col_course', 'text'], ['activity', 'col_bbbactivity', 'text'],
+                          ['class', 'col_bbbclass', 'date'], ['role', 'col_bbbrole', 'text'],
+                          ['joined', 'col_bbbjoined', 'date'], ['left', 'col_bbbleft', 'date'],
+                          ['joins', 'col_bbbjoins', 'number'], ['duration', 'col_bbbduration', 'number'],
+                          ['talktime', 'col_bbbtalktime', 'number'], ['talks', 'col_bbbtalks', 'number'],
+                          ['chats', 'col_bbbchats', 'number'], ['raisehand', 'col_bbbraisehand', 'number'],
+                          ['pollvotes', 'col_bbbpollvotes', 'number'], ['emojis', 'col_bbbemojis', 'number'],
+                          ['webcam', 'col_bbbwebcam', 'number'], ['screenshare', 'col_bbbscreenshare', 'number']],
+            'run' => function ($DB, $q, $limit) {
+                // One row per person per BigBlueButton class, from the "Summary" rows
+                // mod_bigbluebuttonbn writes when the BigBlueButton server sends a
+                // class's engagement (needs "Register live sessions" on in the
+                // BigBlueButton settings, and a server that supports it). Guests
+                // without a Moodle account are never stored by Moodle.
+                //
+                // The figures are JSON in the meta column, so they are read in PHP for
+                // the rows on this page only; filtering, counting and paging stay in SQL.
+                [$fw, $fp] = $q->where(['cohort' => 'l.userid', 'group' => 'l.userid', 'studentemail' => 'u.email',
+                    'course' => 'l.courseid', 'category' => 'l.courseid',
+                    'trainer' => ['user' => 'l.userid', 'course' => 'l.courseid'],
+                    'daterange' => ['col' => 'l.timecreated', 'label' => 'col_bbbclass']]);
+                $body = "FROM {bigbluebuttonbn_logs} l
+                         JOIN {user} u ON u.id = l.userid AND u.deleted = 0
+                         JOIN {course} c ON c.id = l.courseid
+                         JOIN {bigbluebuttonbn} b ON b.id = l.bigbluebuttonbnid
+                        WHERE l.log = :bbbsummary $fw";
+                $fp['bbbsummary'] = 'Summary';
+                $sql = "SELECT l.id, l.userid, l.courseid, l.bigbluebuttonbnid, l.meta, l.timecreated,
+                               u.firstname, u.lastname, u.firstnamephonetic, u.lastnamephonetic, u.middlename,
+                               u.alternatename, u.email, c.fullname AS course, b.name AS activity
+                        $body
+                      ORDER BY l.timecreated DESC, u.lastname, u.firstname, l.id";
+                $recs = $DB->get_records_sql($sql, $fp, 0, $limit);
+                // Activity links: one query for the BigBlueButton activities on this page.
+                $cmids = [];
+                $instances = array_unique(array_map(fn($r) => (int) $r->bigbluebuttonbnid, $recs));
+                if ($instances) {
+                    [$in, $ip] = $DB->get_in_or_equal($instances, SQL_PARAMS_NAMED, 'bbbi');
+                    $cmids = $DB->get_records_sql_menu(
+                        "SELECT cm.instance, MIN(cm.id)
+                           FROM {course_modules} cm
+                           JOIN {modules} md ON md.id = cm.module AND md.name = :bbbmodname
+                          WHERE cm.deletioninprogress = 0 AND cm.instance $in
+                       GROUP BY cm.instance",
+                        $ip + ['bbbmodname' => 'bigbluebuttonbn']
+                    );
+                }
+                $rows = [];
+                foreach ($recs as $r) {
+                    $s = self::bbb_summary($r->meta);
+                    $profile = (new \moodle_url('/user/view.php', ['id' => (int) $r->userid, 'course' => (int) $r->courseid]))
+                        ->out(false);
+                    $cmid = (int) ($cmids[(int) $r->bigbluebuttonbnid] ?? 0);
+                    $activityurl = $cmid ? (new \moodle_url('/mod/bigbluebuttonbn/view.php', ['id' => $cmid]))->out(false)
+                        : null;
+                    $start = $s['start'] ?? $s['firstjoin'] ?? (int) $r->timecreated;
+                    $role = get_string($s['moderator'] ? 'bbbmoderator' : 'bbbviewer', 'local_beacon');
+                    $rows[] = [cell::text(self::fullname_of($r), $profile), cell::text($r->email),
+                               // Not escaped here: the table template escapes, and downloads want plain text.
+                               cell::text(format_string($r->course, true, ['escape' => false])),
+                               cell::text(format_string($r->activity, true, ['escape' => false]), $activityurl),
+                               self::bbb_time_cell($start, 'strftimedatetimeshort'),
+                               cell::text($role),
+                               self::bbb_time_cell($s['firstjoin'], 'strftimetime'),
+                               self::bbb_time_cell($s['lastleave'], 'strftimetime'),
+                               cell::number($s['joins']),
+                               self::bbb_secs_cell($s['duration']),
+                               self::bbb_secs_cell($s['talktime']),
+                               self::bbb_count_cell($s['talks']),
+                               self::bbb_count_cell($s['chats']),
+                               self::bbb_count_cell($s['raisehand']),
+                               self::bbb_count_cell($s['pollvotes']),
+                               self::bbb_count_cell($s['emojis']),
+                               self::bbb_secs_cell($s['webcamtime']),
+                               self::bbb_secs_cell($s['screensharetime'])];
+                }
+                return [$rows, (int) $DB->count_records_sql("SELECT COUNT(1) $body", $fp)];
             },
         ];
 
