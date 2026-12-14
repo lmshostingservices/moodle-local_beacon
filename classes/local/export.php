@@ -254,9 +254,9 @@ class export {
             $csv->add_data([$subject]);
             $csv->add_data([]);
         }
-        $csv->add_data(self::headers($report));
+        $csv->add_data(array_map([self::class, 'csv_cell'], self::headers($report)));
         foreach ($rows as $cells) {
-            $csv->add_data(array_map(fn($c) => (string) $c['v'], $cells));
+            $csv->add_data(array_map(fn($c) => self::csv_cell($c['v']), $cells));
         }
         $csv->download_file();
         exit;
@@ -272,7 +272,7 @@ class export {
     public static function csv_string(report $report, array $rows): string {
         $line = function (array $cells): string {
             return implode(',', array_map(function ($v) {
-                $v = str_replace('"', '""', (string) $v);
+                $v = str_replace('"', '""', self::csv_cell($v));
                 return preg_match('/[",\n\r]/', $v) ? '"' . $v . '"' : $v;
             }, $cells));
         };
@@ -281,6 +281,24 @@ class export {
             $out[] = $line(array_map(fn($c) => (string) $c['v'], $cells));
         }
         return "\xEF\xBB\xBF" . implode("\r\n", $out) . "\r\n";
+    }
+
+    /**
+     * Make a value safe for a CSV cell that may be opened in a spreadsheet.
+     *
+     * A cell starting with =, +, -, @, a tab or a carriage return can be run as a formula by
+     * Excel, LibreOffice or Google Sheets, so it gets a leading apostrophe, which spreadsheets
+     * show as plain text. Plain numbers, such as -5, are left as they are.
+     *
+     * @param mixed $value The cell value.
+     * @return string
+     */
+    public static function csv_cell($value): string {
+        $value = (string) $value;
+        if ($value !== '' && !is_numeric($value) && strpbrk($value[0], "=+-@\t\r") !== false) {
+            return "'" . $value;
+        }
+        return $value;
     }
 
     /**

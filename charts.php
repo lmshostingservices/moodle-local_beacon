@@ -26,6 +26,7 @@ require(__DIR__ . '/../../config.php');
 require_once($CFG->libdir . '/csvlib.class.php');
 
 use local_beacon\local\charts;
+use local_beacon\local\export;
 use local_beacon\local\filterset;
 use local_beacon\output\library;
 
@@ -72,6 +73,8 @@ if ($download !== '') {
     }
     $data = charts::data($defs[$download], $q, $period);
     $rows = $data ? charts::csv_rows($data) : [];
+    // Course and category names are written as text, never run as spreadsheet formulas.
+    $rows = array_map(fn($row) => array_map([export::class, 'csv_cell'], $row), $rows);
     $filename = clean_filename('beacon-' . $download . '-' . userdate(time(), '%Y%m%d', 99, false));
     csv_export_writer::download_array($filename, $rows);
     exit;

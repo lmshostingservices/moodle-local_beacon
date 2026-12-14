@@ -2,6 +2,14 @@
 
 All notable changes to the Beacon (local_beacon) plugin are documented here.
 
+## [v2.20.2] - 2026-12-14
+- **Security: CSV downloads and emailed CSV reports are now spreadsheet-safe.** A cell that
+  starts with =, +, -, @, a tab or a carriage return (for example a course or learner name typed
+  as a formula) gets a leading apostrophe, so Excel, LibreOffice and Google Sheets show it as text
+  instead of running it. Plain numbers such as -5 are unchanged. This covers report downloads,
+  chart data downloads and scheduled email deliveries.
+- Nothing to do after upgrading.
+
 ## [v2.20.1] - 2026-12-11
 - **Fixed: the new SCORM and YouTube reports were missing from the Reports list after
   upgrading to 2.20.0** on sites that had saved their own choice under "Choose what shows".
