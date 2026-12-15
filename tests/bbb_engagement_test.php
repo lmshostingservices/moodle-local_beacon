@@ -43,6 +43,9 @@ final class bbb_engagement_test extends \advanced_testcase {
     /** @var \stdClass[] Activities keyed a, b. */
     private $bbb = [];
 
+    /** @var int Class start (seconds) used for the seeded class. */
+    private $classstart = 0;
+
     /**
      * Write one Summary row: one person in one class.
      *
@@ -88,7 +91,8 @@ final class bbb_engagement_test extends \advanced_testcase {
         $gen->enrol_user($gen->create_user()->id, $this->c['b']->id, 'editingteacher');
 
         $now = time();
-        $start = (string) (($now - 7200) * 1000 + 123);
+        $this->classstart = $now - 7200;
+        $start = (string) ($this->classstart * 1000 + 123);
         $this->summary($this->bbb['a'], $u['ann'], $start, [
             'joins' => ['2026-12-01T09:00:00.000+00:00', '2026-12-01T09:40:00.000+00:00'],
             'leaves' => ['2026-12-01T09:30:00.000+00:00', '2026-12-01T10:00:00.000+00:00'],
@@ -146,7 +150,7 @@ final class bbb_engagement_test extends \advanced_testcase {
         $this->assertSame('Week 1 live', $ann[3]['v']);
         $cmid = get_coursemodule_from_instance('bigbluebuttonbn', $this->bbb['a']->id)->id;
         $this->assertStringContainsString('/mod/bigbluebuttonbn/view.php?id=' . $cmid, $ann[3]['url']);
-        $this->assertSame(time() - 7200, $ann[4]['sort']); // Class start from the recordid, in seconds.
+        $this->assertSame($this->classstart, $ann[4]['sort']); // Class start from the recordid, in seconds.
         $this->assertSame(get_string('bbbviewer', 'local_beacon'), $ann[5]['v']);
         $this->assertSame(strtotime('2026-12-01T09:00:00+00:00'), $ann[6]['sort']);
         $this->assertSame(strtotime('2026-12-01T10:00:00+00:00'), $ann[7]['sort']);
