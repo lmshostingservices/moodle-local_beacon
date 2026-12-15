@@ -976,7 +976,7 @@ class filterset {
             case 'cohort':
             case 'cohortid':
                 foreach ($DB->get_records('cohort', null, 'name ASC', 'id, name') as $r) {
-                    $opts[$r->id] = format_string($r->name);
+                    $opts[$r->id] = format_string($r->name, true, ['escape' => false]);
                 }
                 break;
             case 'group':
@@ -990,7 +990,7 @@ class filterset {
                             'id, name'
                         ) as $r
                     ) {
-                        $opts[$r->id] = format_string($r->name);
+                        $opts[$r->id] = format_string($r->name, true, ['escape' => false]);
                     }
                     break;
                 }
@@ -1000,7 +1000,7 @@ class filterset {
                          WHERE 1 = 1 $scopesql
                       ORDER BY c.shortname, g.name", $scopeparams, 0, 500);
                 foreach ($recs as $r) {
-                    $opts[$r->id] = format_string($r->shortname . ' · ' . $r->name);
+                    $opts[$r->id] = format_string($r->shortname . ' · ' . $r->name, true, ['escape' => false]);
                 }
                 break;
             case 'course':
@@ -1015,7 +1015,7 @@ class filterset {
                     1000
                 );
                 foreach ($recs as $r) {
-                    $opts[$r->id] = format_string($r->fullname);
+                    $opts[$r->id] = format_string($r->fullname, true, ['escape' => false]);
                 }
                 break;
             case 'category':
@@ -1029,7 +1029,7 @@ class filterset {
                         'id, name'
                     ) as $r
                 ) {
-                    $opts[$r->id] = format_string($r->name);
+                    $opts[$r->id] = format_string($r->name, true, ['escape' => false]);
                 }
                 break;
             case 'trainer':

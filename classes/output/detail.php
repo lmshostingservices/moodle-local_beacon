@@ -504,7 +504,7 @@ class detail implements renderable, templatable {
                 }
                 $coursename = '';
                 try {
-                    $coursename = format_string(get_course($cid)->fullname);
+                    $coursename = format_string(get_course($cid)->fullname, true, ['escape' => false]);
                 } catch (\moodle_exception $e) {
                     $coursename = '';
                 }
@@ -532,7 +532,7 @@ class detail implements renderable, templatable {
             $names = [];
             foreach ($cids as $cid) {
                 try {
-                    $names[] = format_string(get_course($cid)->fullname);
+                    $names[] = format_string(get_course($cid)->fullname, true, ['escape' => false]);
                 } catch (\moodle_exception $e) {
                     continue;
                 }

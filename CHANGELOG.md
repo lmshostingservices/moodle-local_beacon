@@ -2,6 +2,25 @@
 
 All notable changes to the Beacon (local_beacon) plugin are documented here.
 
+## [v2.21.0] - 2026-12-14
+- **New: BBB class engagement report** (Engagement family). One row per person per
+  BigBlueButton class: BigBlueButton activity, class start, role (moderator or viewer), joined, left,
+  times joined, time in class, talk time, times talked, chat messages, hand raises, poll votes,
+  reactions, webcam time and screen share time. Filters: category, course, group, trainer,
+  cohort and date range. Teachers see only the classes in courses they teach; admins see
+  everything.
+  - Reads the engagement figures mod_bigbluebuttonbn already stores after each class. This needs
+    **Register live sessions** on (Site administration > Plugins > Activity modules >
+    BigBlueButton > Experimental features) and a BigBlueButton server that sends the figures.
+    Classes held while it was off are not listed. A dash means the server did not send that
+    figure (older servers send fewer).
+  - Only the rows on the current page are decoded, so the report stays fast on large sites.
+- The upgrade switches the report on for sites that saved their own "Choose what shows" list.
+- New test `tests/bbb_engagement_test.php`.
+- **Fixed:** course, activity, cohort and other names containing "&" showed as "&amp;" in report
+  tables, the teacher scope banner, the filter lists and chart labels. Names now reach the page as
+  plain text and are escaped once. New test `tests/plain_names_test.php`.
+
 ## [v2.20.2] - 2026-12-14
 - **Security: CSV downloads and emailed CSV reports are now spreadsheet-safe.** A cell that
   starts with =, +, -, @, a tab or a carriage return (for example a course or learner name typed

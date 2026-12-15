@@ -25,9 +25,9 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_beacon';
-$plugin->version   = 2026121400;      // 14 Dec 2026 .00 — spreadsheet-safe CSV cells.
+$plugin->version   = 2026121401;      // 14 Dec 2026 .01 — BBB class engagement report.
 $plugin->requires  = 2024042200;      // Moodle 4.4.0.
 $plugin->supported = [404, 503];      // Moodle 4.4 through 5.3 (install-tested on 5.3).
 $plugin->maturity  = MATURITY_STABLE;
-$plugin->release   = '2.20.2';        // Spreadsheet-safe CSV cells.
-$plugin->release_prev = '2.20.0';
+$plugin->release   = '2.21.0';        // BBB class engagement report.
+$plugin->release_prev = '2.20.2';

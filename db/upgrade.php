@@ -443,5 +443,13 @@ function xmldb_local_beacon_upgrade(int $oldversion): bool {
         upgrade_plugin_savepoint(true, 2026121100, 'local', 'beacon');
     }
 
+    if ($oldversion < 2026121401) {
+        // Version 2.21.0: switch on the new BBB class engagement report on sites
+        // that saved their own report list.
+        \local_beacon\local\config::switch_on_reports(['bbb_engagement']);
+        \cache::make('local_beacon', 'reports')->purge();
+        upgrade_plugin_savepoint(true, 2026121401, 'local', 'beacon');
+    }
+
     return true;
 }
