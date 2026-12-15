@@ -961,7 +961,7 @@ class charts {
         }
         $out = [];
         foreach ($DB->get_records_list('course', 'id', $ids, '', 'id, shortname, fullname') as $r) {
-            $out[(int) $r->id] = format_string($r->shortname ?: $r->fullname);
+            $out[(int) $r->id] = format_string($r->shortname ?: $r->fullname, true, ['escape' => false]);
         }
         return $out;
     }

@@ -17,6 +17,9 @@ All notable changes to the Beacon (local_beacon) plugin are documented here.
   - Only the rows on the current page are decoded, so the report stays fast on large sites.
 - The upgrade switches the report on for sites that saved their own "Choose what shows" list.
 - New test `tests/bbb_engagement_test.php`.
+- **Fixed:** course, activity, cohort and other names containing "&" showed as "&amp;" in report
+  tables, the teacher scope banner, the filter lists and chart labels. Names now reach the page as
+  plain text and are escaped once. New test `tests/plain_names_test.php`.
 
 ## [v2.20.2] - 2026-12-14
 - **Security: CSV downloads and emailed CSV reports are now spreadsheet-safe.** A cell that

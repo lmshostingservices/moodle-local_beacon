@@ -206,7 +206,7 @@ class library implements renderable, templatable {
         }
 
         $scopelabel = $iscourse
-            ? format_string(get_course($this->context->instanceid)->fullname) : '';
+            ? format_string(get_course($this->context->instanceid)->fullname, true, ['escape' => false]) : '';
 
         $tabs = self::tabs($this->context, $view);
 

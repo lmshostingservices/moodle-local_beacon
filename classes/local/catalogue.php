@@ -98,7 +98,20 @@ class catalogue {
     private static function youtube_video_cell(string $videoid, string $title): array {
         $url = preg_match('/^[A-Za-z0-9_-]{11}$/', $videoid)
             ? (new \moodle_url('https://www.youtube.com/watch', ['v' => $videoid]))->out(false) : null;
-        return cell::text($title !== '' ? format_string($title) : $videoid, $url);
+        return cell::text($title !== '' ? self::plain($title) : $videoid, $url);
+    }
+
+    /**
+     * A name or title as plain text: filters applied (multilang), but not HTML-escaped.
+     *
+     * Report cells are escaped once by the template, and CSV and PDF downloads escape
+     * (or don't need to) themselves, so escaping here too shows "&amp;" for "&".
+     *
+     * @param string $text Raw name from the database.
+     * @return string
+     */
+    public static function plain(string $text): string {
+        return format_string($text, true, ['escape' => false]);
     }
 
     /** @var string[] BigBlueButton engagement counters (as BigBlueButton names them) => our names. */
@@ -662,7 +675,7 @@ class catalogue {
                 if ($g && (int) $g->excluded > 0) {
                     continue;
                 }
-                $name = ($it->itemname !== null && $it->itemname !== '') ? format_string($it->itemname)
+                $name = ($it->itemname !== null && $it->itemname !== '') ? self::plain($it->itemname)
                     : get_string('col_gradeitem', 'local_beacon');
                 if (!$g || $g->finalgrade === null) {
                     $why = ($it->itemmodule === 'assign' && isset($held[(int) $it->iteminstance . '-' . (int) $r->userid]))
@@ -860,10 +873,10 @@ class catalogue {
             }
             $wait = $r->submitted ? floor(($now - $r->submitted) / DAYSECS) . ' ' .
                     get_string('days', 'local_beacon') : '—';
-            $teachers = ($r->teachers !== null && $r->teachers !== '') ? format_string($r->teachers) : '—';
+            $teachers = ($r->teachers !== null && $r->teachers !== '') ? self::plain($r->teachers) : '—';
             $rows[] = [cell::text(self::fullname_of($r), $profile), cell::text($r->email),
                        cell::text($r->course, $courseurl), cell::text($teachers),
-                       cell::text(format_string($r->assessment), $alink),
+                       cell::text(self::plain($r->assessment), $alink),
                        cell::when((int) $r->submitted, $glink), cell::status($wait, 'w')];
         }
         return [$rows, $acount + $qcount];
@@ -1761,7 +1774,7 @@ class catalogue {
                         $type = $sm->string_exists('pluginname', 'mod_' . $r->modname)
                             ? get_string('pluginname', 'mod_' . $r->modname) : $r->modname;
                     } catch (\Throwable $e) {
-                        $name = format_string($name);
+                        $name = self::plain($name);
                     }
                     $done = in_array((int) $r->cstate, [1, 2, 3], true);
                     $status = $done ? cell::status(get_string('completed_yes', 'local_beacon'), 'g')
@@ -1796,7 +1809,7 @@ class catalogue {
                 $total = 0;
                 $sysctx = \context_system::instance();
                 foreach (feedback::surveys($courses ?: null) as $survey) {
-                    $coursename = format_string($survey->coursename, true, ['context' => $sysctx]);
+                    $coursename = format_string($survey->coursename, true, ['context' => $sysctx, 'escape' => false]);
                     $questions = feedback::questions((int) $survey->id);
                     $res = feedback::responses($survey, $questions, $q);
                     foreach ($res['rows'] as $r) {
@@ -2070,7 +2083,7 @@ class catalogue {
                         // counting only the tasks graded by then — not a unit outcome.
                         $item = get_string('coursetotal_atthetime', 'local_beacon');
                     } else if ($r->itemname !== null && $r->itemname !== '') {
-                        $item = format_string($r->itemname);
+                        $item = self::plain($r->itemname);
                     } else {
                         $item = get_string('col_gradeitem', 'local_beacon');
                     }
@@ -2416,7 +2429,7 @@ class catalogue {
                             ['id' => (int) $r->courseid, 'item' => 'user', 'itemid' => (int) $r->userid]
                         ))->out(false);
                     }
-                    $name = ($r->name !== null && $r->name !== '') ? format_string($r->name)
+                    $name = ($r->name !== null && $r->name !== '') ? self::plain($r->name)
                         : get_string('col_gradeitem', 'local_beacon');
                     $rows[] = [cell::text(self::fullname_of($marker)), cell::text(self::fullname_of($r), $profile),
                                cell::text($r->email), cell::text($r->course, $courseurl),
@@ -2747,7 +2760,7 @@ class catalogue {
                     $nomarks = ((int) $r->annotations + (int) $r->comments) === 0;
 
                     $rows[] = [cell::text(self::fullname_of($r), $profile), cell::text($r->email),
-                               cell::text($r->course, $courseurl), cell::text(format_string($r->assignment), $alink),
+                               cell::text($r->course, $courseurl), cell::text(self::plain($r->assignment), $alink),
                                cell::when((int) $r->submitted), $gradecell, cell::text($gradername),
                                cell::when((int) $r->gradedon, $glink),
                                cell::number((int) $r->annotations), cell::number((int) $r->comments),
@@ -2976,9 +2989,9 @@ class catalogue {
                         ? cell::text(get_string('credly_viewbadge', 'local_beacon'), $url)
                         : cell::text('—');
                     $rows[] = [cell::text(self::fullname_of($r), $profile), cell::text($r->email),
-                               cell::text(format_string($r->course)),
-                               cell::text(format_string((string) ($r->templatename ?: '—'))),
-                               cell::text(format_string((string) ($r->itemname ?: '—'))),
+                               cell::text(self::plain($r->course)),
+                               cell::text(self::plain((string) ($r->templatename ?: '—'))),
+                               cell::text(self::plain((string) ($r->itemname ?: '—'))),
                                $grade, $statuscell,
                                cell::when($r->timeissued !== null ? (int) $r->timeissued : null),
                                $statecell,
@@ -3026,7 +3039,7 @@ class catalogue {
                         ->out(false);
                     $mins = $r->watchedseconds / 60;
                     $rows[] = [cell::text(self::fullname_of($r), $profile), cell::text($r->email),
-                               cell::text(format_string($r->course)),
+                               cell::text(self::plain($r->course)),
                                self::youtube_page_cell((int) $r->courseid, (int) $r->cmid),
                                self::youtube_video_cell((string) $r->videoid, (string) $r->title),
                                self::youtube_watched_cell((int) $r->percentwatched),
@@ -3077,7 +3090,7 @@ class catalogue {
                 foreach ($recs as $r) {
                     $mins = $r->secs / 60;
                     $rows[] = [self::youtube_video_cell((string) $r->videoid, (string) $r->title),
-                               cell::text(format_string($r->course)),
+                               cell::text(self::plain($r->course)),
                                cell::number((int) $r->viewers), cell::number((int) $r->complete),
                                self::youtube_watched_cell((int) round((float) $r->avgpct)),
                                cell::number(round($mins, 1), format_float($mins, 1, true, true)),
@@ -3156,8 +3169,8 @@ class catalogue {
                     $role = get_string($s['moderator'] ? 'bbbmoderator' : 'bbbviewer', 'local_beacon');
                     $rows[] = [cell::text(self::fullname_of($r), $profile), cell::text($r->email),
                                // Not escaped here: the table template escapes, and downloads want plain text.
-                               cell::text(format_string($r->course, true, ['escape' => false])),
-                               cell::text(format_string($r->activity, true, ['escape' => false]), $activityurl),
+                               cell::text(self::plain($r->course)),
+                               cell::text(self::plain($r->activity), $activityurl),
                                self::bbb_time_cell($start, 'strftimedatetimeshort'),
                                cell::text($role),
                                self::bbb_time_cell($s['firstjoin'], 'strftimetime'),
@@ -3263,7 +3276,7 @@ class catalogue {
                 $recs = $DB->get_records_sql($sql, $fp, 0, $limit);
                 $rows = [];
                 foreach ($recs as $c) {
-                    $rows[] = [cell::text(format_string($c->fullname)), cell::text((string)(int)$c->enrolled),
+                    $rows[] = [cell::text(self::plain($c->fullname)), cell::text((string)(int)$c->enrolled),
                                $c->enablecompletion
                                    ? cell::status(get_string('yes'), 'g')
                                    : cell::status(get_string('no'), 'w'),
@@ -3515,7 +3528,7 @@ class catalogue {
                 $recs = $DB->get_records_sql($sql, $fp, 0, $limit);
                 $rows = [];
                 foreach ($recs as $r) {
-                    $rows[] = [cell::text(self::fullname_of($r)), cell::text(format_string($r->cohort)), cell::when($r->timeadded)];
+                    $rows[] = [cell::text(self::fullname_of($r)), cell::text(self::plain($r->cohort)), cell::when($r->timeadded)];
                 }
                 return [$rows, $DB->count_records_sql("SELECT COUNT(*) $body", $fp)];
             },
@@ -3607,7 +3620,7 @@ class catalogue {
                 $recs = $DB->get_records_sql($sql, $fp, 0, $limit);
                 $rows = [];
                 foreach ($recs as $r) {
-                    $rows[] = [cell::text(self::fullname_of($r)), cell::text(format_string($r->competency)),
+                    $rows[] = [cell::text(self::fullname_of($r)), cell::text(self::plain($r->competency)),
                                $r->proficiency
                                    ? cell::status(get_string('comp_proficient', 'local_beacon'), 'g')
                                    : cell::status(get_string('comp_notyet', 'local_beacon'), 'w')];
@@ -3640,7 +3653,7 @@ class catalogue {
                 $recs = $DB->get_records_sql($sql, $fp, 0, $limit);
                 $rows = [];
                 foreach ($recs as $r) {
-                    $rows[] = [cell::text(format_string($r->quiz)), cell::text($r->course),
+                    $rows[] = [cell::text(self::plain($r->quiz)), cell::text($r->course),
                                cell::number((int)$r->attempts), cell::number((int)$r->learners),
                                $r->avgpct === null ? cell::text('—') : cell::number(round($r->avgpct), round($r->avgpct) . '%')];
                 }
@@ -3685,7 +3698,7 @@ class catalogue {
                 foreach ($recs as $r) {
                     // Grade type None (assign.grade = 0) can never be graded, so nothing is pending.
                     $pending = (int)$r->gradetype === 0 ? 0 : (int)$r->submitted - (int)$r->graded;
-                    $rows[] = [cell::text(format_string($r->assignment)), cell::text($r->course),
+                    $rows[] = [cell::text(self::plain($r->assignment)), cell::text($r->course),
                                cell::number((int)$r->submitted), cell::number((int)$r->graded),
                                $pending > 0 ? array_merge(cell::number($pending), ['badge' => 'w', 'isstatus' => true])
                                             : cell::number($pending)];
@@ -3718,7 +3731,7 @@ class catalogue {
                 $recs = $DB->get_records_sql($sql, $fp, 0, $limit);
                 $rows = [];
                 foreach ($recs as $r) {
-                    $rows[] = [cell::text(self::fullname_of($r)), cell::text($r->course), cell::text(format_string($r->scorm)),
+                    $rows[] = [cell::text(self::fullname_of($r)), cell::text($r->course), cell::text(self::plain($r->scorm)),
                                cell::number((int)$r->attempts)];
                 }
                 return [$rows, count($rows)];
@@ -3794,8 +3807,8 @@ class catalogue {
                         ->out(false);
                     $report = (new \moodle_url('/mod/scorm/report.php', ['id' => (int) $r->cmid]))->out(false);
                     $rows[] = [cell::text(self::fullname_of($r), $profile), cell::text($r->email),
-                               cell::text(format_string($r->course)),
-                               cell::text(format_string($r->scorm), $report),
+                               cell::text(self::plain($r->course)),
+                               cell::text(self::plain($r->scorm), $report),
                                self::scorm_status_cell((int) $r->statusrank),
                                self::scorm_score_cell($d['best']), self::scorm_score_cell($d['latest']),
                                cell::number($d['secs'], $d['secs'] > 0 ? format_time($d['secs']) : '—'),
@@ -3877,8 +3890,8 @@ class catalogue {
                         ->out(false);
                     $report = (new \moodle_url('/mod/scorm/report.php', ['id' => (int) $r->cmid]))->out(false);
                     $rows[] = [cell::text(self::fullname_of($r), $profile), cell::text($r->email),
-                        cell::text(format_string($r->course)), cell::text(format_string($r->scorm), $report),
-                        cell::text(format_string($r->sco)), cell::number((int) $r->attempt),
+                        cell::text(self::plain($r->course)), cell::text(self::plain($r->scorm), $report),
+                        cell::text(self::plain($r->sco)), cell::number((int) $r->attempt),
                         self::scorm_word_cell($completion), self::scorm_word_cell($success),
                         self::scorm_score_cell(self::scorm_num($pick('cmi.score.raw', 'cmi.core.score.raw'))),
                         self::scorm_score_cell(self::scorm_num($pick('cmi.score.min', 'cmi.core.score.min'))),
@@ -3953,8 +3966,8 @@ class catalogue {
                     $report = (new \moodle_url('/mod/scorm/report.php', ['id' => (int) $r->cmid]))->out(false);
                     $result = $pick('result');
                     $rows[] = [cell::text(self::fullname_of($r), $profile), cell::text($r->email),
-                        cell::text(format_string($r->course)), cell::text(format_string($r->scorm), $report),
-                        cell::text(format_string($r->sco)), cell::number((int) $r->attempt),
+                        cell::text(self::plain($r->course)), cell::text(self::plain($r->scorm), $report),
+                        cell::text(self::plain($r->sco)), cell::number((int) $r->attempt),
                         cell::text($pick('id')), cell::text(shorten_text($pick('description'), 200)),
                         cell::text($pick('type')),
                         cell::text(shorten_text($pick('learner_response', 'student_response'), 200)),
@@ -3997,7 +4010,7 @@ class catalogue {
                 $recs = $DB->get_records_sql($sql, $fp, 0, $limit);
                 $rows = [];
                 foreach ($recs as $c) {
-                    $rows[] = [cell::text(format_string($c->fullname)), cell::number((int)$c->enrolled),
+                    $rows[] = [cell::text(self::plain($c->fullname)), cell::number((int)$c->enrolled),
                                cell::number((int)$c->completed),
                                $c->avgpct === null
                                    ? cell::text('—')
@@ -4027,7 +4040,7 @@ class catalogue {
                 $recs = $DB->get_records_sql($sql, $fp, 0, $limit);
                 $rows = [];
                 foreach ($recs as $r) {
-                    $rows[] = [cell::text(self::fullname_of($r)), cell::text(format_string($r->badge)), cell::when($r->dateissued)];
+                    $rows[] = [cell::text(self::fullname_of($r)), cell::text(self::plain($r->badge)), cell::when($r->dateissued)];
                 }
                 return [$rows, $DB->count_records_sql("SELECT COUNT(*) $body", $fp)];
             },
@@ -4051,7 +4064,7 @@ class catalogue {
                 $recs = $DB->get_records_sql($sql, $fp, 0, $limit);
                 $rows = [];
                 foreach ($recs as $r) {
-                    $rows[] = [cell::text(self::fullname_of($r)), cell::text($r->policy ? format_string($r->policy) : '—'),
+                    $rows[] = [cell::text(self::fullname_of($r)), cell::text($r->policy ? self::plain($r->policy) : '—'),
                                (int)$r->status === 1
                                    ? cell::status(get_string('policy_accepted', 'local_beacon'), 'g')
                                    : cell::status(get_string('policy_declined', 'local_beacon'), 'b'),
@@ -4358,7 +4371,7 @@ class catalogue {
                     $prog = cell::number($pct, $pct . '%');
                     $prog['badge'] = $pct >= 100 ? 'g' : ($pct > 0 ? 'w' : 'b');
                     $prog['isstatus'] = true;
-                    $rows[] = [cell::text(format_string($r->course)), $prog, $st, cell::when($r->timeaccess)];
+                    $rows[] = [cell::text(self::plain($r->course)), $prog, $st, cell::when($r->timeaccess)];
                 }
                 return [$rows, count($rows)];
             },
@@ -4377,7 +4390,7 @@ class catalogue {
                 $recs = $DB->get_records_sql($sql, ['me' => $USER->id], 0, $limit);
                 $rows = [];
                 foreach ($recs as $r) {
-                    $rows[] = [cell::text(format_string($r->course)), cell::when($r->timecompleted)];
+                    $rows[] = [cell::text(self::plain($r->course)), cell::when($r->timecompleted)];
                 }
                 return [$rows, count($rows)];
             },
@@ -4400,7 +4413,7 @@ class catalogue {
                 foreach ($recs as $r) {
                     $pct = $r->pct === null ? '—' : round($r->pct, 1) . '%';
                     $badge = $r->pct === null ? null : ($r->pct >= 50 ? 'g' : 'b');
-                    $rows[] = [cell::text(format_string($r->course)),
+                    $rows[] = [cell::text(self::plain($r->course)),
                                $badge ? cell::status($pct, $badge) : cell::text($pct)];
                 }
                 return [$rows, count($rows)];
@@ -4457,7 +4470,7 @@ class catalogue {
                 $recs = $DB->get_records_sql($sql, ['me' => $USER->id], 0, $limit);
                 $rows = [];
                 foreach ($recs as $r) {
-                    $rows[] = [cell::text(format_string($r->badge)), cell::when($r->dateissued)];
+                    $rows[] = [cell::text(self::plain($r->badge)), cell::when($r->dateissued)];
                 }
                 return [$rows, count($rows)];
             },
